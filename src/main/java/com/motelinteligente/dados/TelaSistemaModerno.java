@@ -125,29 +125,12 @@ public class TelaSistemaModerno extends JFrame {
                 return false;
             }
 
-            String apiUrl = "https://api.github.com/repos/felipe-spengler/SistemaMotelInteligente/releases/latest";
-            HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
-            connection.setRequestProperty("Accept", "application/vnd.github.v3+json");
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-
-            try (InputStream inputStream = connection.getInputStream()) {
-                String jsonText = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-                JsonObject json = JsonParser.parseString(jsonText).getAsJsonObject();
-                JsonArray assets = json.getAsJsonArray("assets");
-
-                for (int i = 0; i < assets.size(); i++) {
-                    JsonObject asset = assets.get(i).getAsJsonObject();
-                    String name = asset.get("name").getAsString();
-
-                    if (name.endsWith(".exe") || name.endsWith(".jar")) {
-                        String localName = localExes.get(0).getFileName().toString();
-                        boolean diferente = !name.equals(localName);
-                        return diferente;
-                    }
-                }
-            }
+            String remoteUrl = getRemoteAppDownloadUrl();
+            String remoteFileName = getFileNameFromUrl(remoteUrl);
+            String localName = localExes.get(0).getFileName().toString();
+            return remoteFileName != null && !remoteFileName.isEmpty() && !remoteFileName.equals(localName);
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.warn("Erro ao verificar se há nova versão disponível: {}", e.getMessage());
         }
         return false;
     }
@@ -275,17 +258,60 @@ public class TelaSistemaModerno extends JFrame {
     }
 
     private String getRemoteAppDownloadUrl() throws IOException {
+        // 1. Estratégia principal SEM rate limit da API do GitHub:
+        //    consulta o redirect HTTP 302 de /releases/latest -> /releases/tag/vX.Y.Z
+        try {
+            String latestUrl = "https://github.com/felipe-spengler/SistemaMotelInteligente/releases/latest";
+            HttpURLConnection conn = (HttpURLConnection) new URL(latestUrl).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("HEAD");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("User-Agent", "MotelInteligente-Updater");
+
+            int status = conn.getResponseCode();
+            String location = conn.getHeaderField("Location");
+            conn.disconnect();
+
+            if ((status == HttpURLConnection.HTTP_MOVED_TEMP
+                    || status == HttpURLConnection.HTTP_MOVED_PERM
+                    || status == 307 || status == 308)
+                    && location != null && location.contains("/tag/")) {
+                String tag = location.substring(location.lastIndexOf("/tag/") + 5).trim();
+                int qIdx = tag.indexOf('?');
+                if (qIdx >= 0) {
+                    tag = tag.substring(0, qIdx);
+                }
+                String versao = tag.startsWith("v") || tag.startsWith("V") ? tag.substring(1) : tag;
+                String candidateExe = "https://github.com/felipe-spengler/SistemaMotelInteligente/releases/download/"
+                        + tag + "/" + TARGET_FILE_PREFIX + "-" + versao + ".exe";
+
+                if (urlAssetExiste(candidateExe)) {
+                    return candidateExe;
+                }
+                String candidateJar = "https://github.com/felipe-spengler/SistemaMotelInteligente/releases/download/"
+                        + tag + "/" + TARGET_FILE_PREFIX + "-" + versao + ".jar";
+                if (urlAssetExiste(candidateJar)) {
+                    return candidateJar;
+                }
+            }
+        } catch (Exception ex) {
+            logger.warn("Fallback para API do GitHub após falha no redirect direto: {}", ex.getMessage());
+        }
+
+        // 2. Fallback: API oficial do GitHub (caso o nome do asset mude no futuro)
         String apiUrl = "https://api.github.com/repos/felipe-spengler/SistemaMotelInteligente/releases/latest";
         HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
+        connection.setConnectTimeout(10000);
+        connection.setReadTimeout(10000);
         connection.setRequestProperty("Accept", "application/vnd.github.v3+json");
-        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+        connection.setRequestProperty("User-Agent", "MotelInteligente-Updater");
 
         try (InputStream inputStream = connection.getInputStream()) {
-            String jsonText = new String(inputStream.readAllBytes());
+            String jsonText = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
             JsonObject json = JsonParser.parseString(jsonText).getAsJsonObject();
             JsonArray assets = json.getAsJsonArray("assets");
 
-            // Prioriza baixar .exe. Se não achar, procura .jar.
             String exeUrl = null;
             String jarUrl = null;
 
@@ -300,10 +326,29 @@ public class TelaSistemaModerno extends JFrame {
                     jarUrl = downloadUrl;
                 }
             }
-            if(exeUrl != null) return exeUrl;
-            if(jarUrl != null) return jarUrl;
+            if (exeUrl != null) return exeUrl;
+            if (jarUrl != null) return jarUrl;
         }
         throw new IOException("Nenhum arquivo EXE ou JAR encontrado na release do GitHub.");
+    }
+
+    private boolean urlAssetExiste(String assetUrl) {
+        try {
+            HttpURLConnection check = (HttpURLConnection) new URL(assetUrl).openConnection();
+            check.setInstanceFollowRedirects(false);
+            check.setRequestMethod("HEAD");
+            check.setConnectTimeout(10000);
+            check.setReadTimeout(10000);
+            check.setRequestProperty("User-Agent", "MotelInteligente-Updater");
+            int code = check.getResponseCode();
+            check.disconnect();
+            return code == HttpURLConnection.HTTP_OK
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == 307 || code == 308;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String getFileNameFromUrl(String urlString) {
@@ -319,20 +364,33 @@ public class TelaSistemaModerno extends JFrame {
 
     private void downloadFile(URL url, Path dest) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+        connection.setInstanceFollowRedirects(true);
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(30000);
+        connection.setRequestProperty("User-Agent", "MotelInteligente-Updater");
         int fileSize = connection.getContentLength();
-        int totalBytesRead = 0;
+        long totalBytesRead = 0;
+
+        if (fileSize <= 0) {
+            SwingUtilities.invokeLater(() -> progressBar.setIndeterminate(true));
+        } else {
+            SwingUtilities.invokeLater(() -> progressBar.setIndeterminate(false));
+        }
 
         try (InputStream in = connection.getInputStream();
                 FileOutputStream fileOutputStream = new FileOutputStream(dest.toFile())) {
-            byte[] dataBuffer = new byte[1024];
+            byte[] dataBuffer = new byte[16384];
             int bytesRead;
             while ((bytesRead = in.read(dataBuffer)) != -1) {
                 fileOutputStream.write(dataBuffer, 0, bytesRead);
                 totalBytesRead += bytesRead;
-                final int progress = (int) ((double) totalBytesRead / fileSize * 100);
-                SwingUtilities.invokeLater(() -> progressBar.setValue(progress));
+                if (fileSize > 0) {
+                    final int progress = (int) Math.min(100, (totalBytesRead * 100L) / fileSize);
+                    SwingUtilities.invokeLater(() -> progressBar.setValue(progress));
+                }
             }
+        } finally {
+            SwingUtilities.invokeLater(() -> progressBar.setIndeterminate(false));
         }
     }
 
@@ -412,8 +470,11 @@ public class TelaSistemaModerno extends JFrame {
             ? "start \"\" javaw -jar \"" + targetPath.toAbsolutePath() + "\" --after-update"
             : "start \"\" \"" + targetPath.toAbsolutePath() + "\" --after-update";
         
-        scriptContent.append(command).append(" >> \"!LOG_FILE!\" 2>&1\n")
-                .append("echo [%%DATE%% %%TIME%%] Processo de atualizacao finalizado. >> \"!LOG_FILE!\"\n")
+        scriptContent.append(command).append(" >> \"!LOG_FILE!\" 2>&1\n");
+        if (!newAppInLogs.toAbsolutePath().normalize().equals(targetPath.toAbsolutePath().normalize())) {
+            scriptContent.append("del /f /q \"").append(newAppInLogs.toAbsolutePath()).append("\" >nul 2>&1\n");
+        }
+        scriptContent.append("echo [%%DATE%% %%TIME%%] Processo de atualizacao finalizado. >> \"!LOG_FILE!\"\n")
                 .append("del \"%~f0\" >nul 2>&1\n")
                 .append("exit\n");
 

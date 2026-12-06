@@ -89,6 +89,7 @@ class Agendamentos {
     public void agendarDuranteDia() {
         logger.info("Executando tarefas agendadas das 14:00.");
         try {
+            LoggingInitializer.limparArquivosAntigos();
             databaseSynchronizer.sincronizarBanco(null);
             if (telaSistema.temNovaVersaoDisponivel()) {
                 SwingUtilities.invokeLater(() -> {

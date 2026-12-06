@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
@@ -14,6 +14,7 @@
   <properties>
     <java.version>17</java.version>
     <maven.build.timestamp.format>yyyyMMdd-HHmmss</maven.build.timestamp.format>
+    <skip.proguard>true</skip.proguard>
   </properties>
   <dependencies>
     <dependency>
@@ -156,17 +157,6 @@
         </executions>
       </plugin>
       <plugin>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-maven-plugin</artifactId>
-        <executions>
-          <execution>
-            <goals>
-              <goal>repackage</goal>
-            </goals>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.2.0</version>
@@ -181,6 +171,70 @@
             </manifestEntries>
           </archive>
         </configuration>
+      </plugin>
+      <plugin>
+        <groupId>com.github.wvengen</groupId>
+        <artifactId>proguard-maven-plugin</artifactId>
+        <version>2.6.1</version>
+        <executions>
+          <execution>
+            <id>obfuscate-before-repackage</id>
+            <phase>package</phase>
+            <goals>
+              <goal>proguard</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <skip>${skip.proguard}</skip>
+          <proguardVersion>7.4.2</proguardVersion>
+          <obfuscate>true</obfuscate>
+          <injar>${project.build.finalName}.jar</injar>
+          <outjar>${project.build.finalName}.jar</outjar>
+          <injarNotExistsSkip>true</injarNotExistsSkip>
+          <options>
+            <option>-dontshrink</option>
+            <option>-dontoptimize</option>
+            <option>-keepattributes Exceptions,InnerClasses,Signature,Deprecated,*Annotation*,EnclosingMethod,MethodParameters</option>
+            <option>-keep public class com.motelinteligente.telas.TelaLogin { public static void main(java.lang.String[]); }</option>
+            <option>-keep class com.motelinteligente.dados.HtmlLayout { *; }</option>
+            <option>-keep class com.motelinteligente.dados.CarregarVariaveis { *; }</option>
+            <option>-keep @org.springframework.boot.autoconfigure.SpringBootApplication class * { *; }</option>
+            <option>-keep @org.springframework.context.annotation.Configuration class * { *; }</option>
+            <option>-keep @org.springframework.web.bind.annotation.RestController class * { *; }</option>
+            <option>-keep @org.springframework.stereotype.Controller class * { *; }</option>
+            <option>-keep @org.springframework.stereotype.Component class * { *; }</option>
+            <option>-keep @org.springframework.stereotype.Service class * { *; }</option>
+            <option>-keep @org.springframework.stereotype.Repository class * { *; }</option>
+            <option>-keep class com.motelinteligente.dados.ReceberNumeroQuartoController$** { *; }</option>
+            <option>-keepclassmembers class * { @org.springframework.beans.factory.annotation.Autowired *; @org.springframework.scheduling.annotation.Scheduled *; }</option>
+            <option>-dontwarn **</option>
+            <option>-ignorewarnings</option>
+          </options>
+          <libs>
+            <lib>${java.home}/jmods</lib>
+          </libs>
+        </configuration>
+        <dependencies>
+          <dependency>
+            <groupId>com.guardsquare</groupId>
+            <artifactId>proguard-base</artifactId>
+            <version>7.4.2</version>
+          </dependency>
+        </dependencies>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>repackage</id>
+            <phase>package</phase>
+            <goals>
+              <goal>repackage</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>com.akathist.maven.plugins.launch4j</groupId>
@@ -231,55 +285,9 @@
   <profiles>
     <profile>
       <id>prod</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>com.github.wvengen</groupId>
-            <artifactId>proguard-maven-plugin</artifactId>
-            <version>2.6.1</version>
-            <executions>
-              <execution>
-                <phase>package</phase>
-                <goals>
-                  <goal>proguard</goal>
-                </goals>
-              </execution>
-            </executions>
-            <configuration>
-              <proguardVersion>7.4.2</proguardVersion>
-              <obfuscate>true</obfuscate>
-              <injar>${project.build.finalName}.jar</injar>
-              <outjar>${project.build.finalName}.jar</outjar>
-              <injarNotExistsSkip>true</injarNotExistsSkip>
-              <options>
-                <option>-target 17</option>
-                <option>-dontshrink</option>
-                <option>-dontoptimize</option>
-                <option>-keepattributes Exceptions,InnerClasses,Signature,Deprecated,SourceFile,LineNumberTable,*Annotation*,EnclosingMethod</option>
-                <option>-keep public class com.motelinteligente.telas.TelaLogin { public static void main(java.lang.String[]); }</option>
-                <option>-keep @org.springframework.web.bind.annotation.RestController class * { *; }</option>
-                <option>-keep @org.springframework.stereotype.Controller class * { *; }</option>
-                <option>-keep @org.springframework.stereotype.Component class * { *; }</option>
-                <option>-keep @org.springframework.stereotype.Service class * { *; }</option>
-                <option>-keep @org.springframework.stereotype.Repository class * { *; }</option>
-                <option>-keep class com.motelinteligente.dados.CarregarVariaveis { *; }</option>
-                <option>-dontwarn **</option>
-                <option>-ignorewarnings</option>
-              </options>
-              <libs>
-                <lib>${java.home}/jmods</lib>
-              </libs>
-            </configuration>
-            <dependencies>
-              <dependency>
-                <groupId>com.guardsquare</groupId>
-                <artifactId>proguard-base</artifactId>
-                <version>7.4.2</version>
-              </dependency>
-            </dependencies>
-          </plugin>
-        </plugins>
-      </build>
+      <properties>
+        <skip.proguard>false</skip.proguard>
+      </properties>
     </profile>
   </profiles>
 </project>

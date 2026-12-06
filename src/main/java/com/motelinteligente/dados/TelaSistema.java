@@ -183,13 +183,39 @@ public class TelaSistema extends JFrame {
             }
 
             private String getRemoteExeDownloadUrl() throws IOException {
+                // Estratégia principal sem rate limit da API do GitHub
+                try {
+                    String latestUrl = "https://github.com/felipe-spengler/SistemaMotelInteligente/releases/latest";
+                    HttpURLConnection conn = (HttpURLConnection) new URL(latestUrl).openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setRequestMethod("HEAD");
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(10000);
+                    conn.setRequestProperty("User-Agent", "MotelInteligente-Updater");
+                    int status = conn.getResponseCode();
+                    String location = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if ((status == HttpURLConnection.HTTP_MOVED_TEMP || status == HttpURLConnection.HTTP_MOVED_PERM || status == 307 || status == 308)
+                            && location != null && location.contains("/tag/")) {
+                        String tag = location.substring(location.lastIndexOf("/tag/") + 5).trim();
+                        int qIdx = tag.indexOf('?');
+                        if (qIdx >= 0) tag = tag.substring(0, qIdx);
+                        String versao = tag.startsWith("v") || tag.startsWith("V") ? tag.substring(1) : tag;
+                        return "https://github.com/felipe-spengler/SistemaMotelInteligente/releases/download/"
+                                + tag + "/" + TARGET_FILE_PREFIX + "-" + versao + ".exe";
+                    }
+                } catch (Exception ignored) {
+                }
+
                 String apiUrl = "https://api.github.com/repos/felipe-spengler/SistemaMotelInteligente/releases/latest";
                 HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
                 connection.setRequestProperty("Accept", "application/vnd.github.v3+json");
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                connection.setRequestProperty("User-Agent", "MotelInteligente-Updater");
 
                 try (InputStream inputStream = connection.getInputStream()) {
-                    String jsonText = new String(inputStream.readAllBytes());
+                    String jsonText = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
                     JsonObject json = JsonParser.parseString(jsonText).getAsJsonObject();
                     JsonArray assets = json.getAsJsonArray("assets");
 
