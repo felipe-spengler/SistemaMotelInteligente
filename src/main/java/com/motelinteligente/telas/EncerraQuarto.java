@@ -1975,7 +1975,6 @@ public class EncerraQuarto extends javax.swing.JFrame {
                 snapshotValD, snapshotValP, snapshotValC,
                 modelCopia
             );
-            JOptionPane.showMessageDialog(dialog, "Extrato enviado para a impressora!");
         });
         btnOk.addActionListener(ev -> dialog.dispose());
 
@@ -2671,7 +2670,6 @@ public class EncerraQuarto extends javax.swing.JFrame {
             valD, valP, valC,
             (DefaultTableModel) tabela.getModel()
         );
-        JOptionPane.showMessageDialog(this, "Extrato de locação enviado para a impressora!");
         txtIdProduto.grabFocus();
     }
 

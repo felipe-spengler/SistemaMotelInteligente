@@ -77,7 +77,9 @@ public class TelaPrincipalController {
                     colunas = 4;
                 }
                 
-                srPane.setLayout(new GridLayout(0, colunas, 0, 0)); 
+                srPane.setLayout(new GridLayout(0, colunas, 12, 12));
+                srPane.setBackground(new Color(238, 242, 246));
+                srPane.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 12, 12));
                 mapaQuadrados.clear();
                 
                 int linhas = (int) Math.ceil((double) totalQuartos / colunas);
@@ -87,15 +89,22 @@ public class TelaPrincipalController {
                 srPane.setMaximumSize(new Dimension(Short.MAX_VALUE, alturaMaxima));
             }
 
-            Color meuVerde = new Color(30, 255, 50);
-            Color meuAmarelo = new Color(238, 243, 96);
-            Color meuCinza = new Color(204, 204, 204);
-            Color meuVermelho = new Color(255, 70, 72);
-            Color outroVerde = new Color(0, 200, 0);
-            Color outroAmarelo = new Color(238, 213, 0);
-            Color outroCinza = new Color(155, 155, 155);
-            Color outroVermelho = new Color(213, 0, 30);
-            Color outroAzul = new Color(0, 21, 111);
+            // Paleta moderna (Tailwind refinada com contraste nítido)
+            Color meuVerde = new Color(34, 197, 94);       // Green-500 (Livre)
+            Color meuAmarelo = new Color(250, 204, 21);    // Yellow-400 (Limpeza)
+            Color meuCinza = new Color(100, 116, 139);     // Slate-500 (Manutenção)
+            Color meuVermelho = new Color(239, 68, 68);    // Red-500 (Ocupado Período)
+            Color meuRoxo = new Color(147, 51, 234);       // Purple-600 (Ocupado Pernoite)
+            Color meuAzul = new Color(59, 130, 246);       // Blue-500 (Reservado)
+
+            Color outroVerde = new Color(21, 128, 61);     // Green-700
+            Color outroAmarelo = new Color(202, 138, 4);   // Yellow-600
+            Color outroCinza = new Color(51, 65, 85);      // Slate-700
+            Color outroVermelho = new Color(185, 28, 28);  // Red-700
+            Color outroRoxo = new Color(107, 33, 168);     // Purple-800
+            Color outroAzul = new Color(29, 78, 216);      // Blue-700
+
+            int quartoSelecionado = view.getQuartoEmFoco();
 
             for (Map.Entry<Integer, CarregaQuarto> entry : cacheDados.getCacheQuarto().entrySet()) {
                 CarregaQuarto q = entry.getValue();
@@ -123,17 +132,19 @@ public class TelaPrincipalController {
                     corBorda = outroAmarelo;
                 } else if (status.equals("reservado")) {
                     labelExtra = "RESERVADO";
-                    corFundo = Color.cyan;
+                    corFundo = meuAzul;
                     corBorda = outroAzul;
                 } else if (status.contains("-")) {
                     labelExtra = calculaData(q.getHoraStatus());
-                    corBorda = outroVermelho;
                     auto = cacheDados.getCacheOcupado().containsKey(num)
                             && cacheDados.getCacheOcupado().get(num).isAutoAtendimento();
-                    if (status.split("-")[1].equals("pernoite"))
-                        corFundo = new Color(153, 51, 153);
-                    else
+                    if (status.split("-")[1].equals("pernoite")) {
+                        corFundo = meuRoxo;
+                        corBorda = outroRoxo;
+                    } else {
                         corFundo = meuVermelho;
+                        corBorda = outroVermelho;
+                    }
                 }
 
                 boolean portaoManual = cacheDados.isPortaoManual(num);
@@ -147,12 +158,19 @@ public class TelaPrincipalController {
                     quadrado.atualizar(labelExtra, corBorda, auto, portaoManual);
                 }
                 quadrado.setBackground(corFundo);
+                quadrado.setSelecionado(num == quartoSelecionado);
             }
 
             if (precisaRebuild) {
                 srPane.revalidate();
             }
             srPane.repaint();
+        }
+    }
+
+    public void destacarQuartoSelecionado(int numeroQuarto) {
+        for (Map.Entry<Integer, Quadrado> entry : mapaQuadrados.entrySet()) {
+            entry.getValue().setSelecionado(entry.getKey() == numeroQuarto);
         }
     }
 

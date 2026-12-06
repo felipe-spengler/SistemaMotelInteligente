@@ -243,11 +243,7 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
 
         adicionarMenuMensalidade();
         customizarAbas();
-
-        // Modal de aviso de reajuste de mensalidade (abre no centro da tela após login)
-        SwingUtilities.invokeLater(() -> {
-            ModalAvisoReajuste.exibir(this);
-        });
+        aplicarEstiloModernoTelaPrincipal();
     }
 
     public void setLabel(String ini_user, String ini_cargo) {
@@ -259,10 +255,17 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         lblCargo.setText(cargoExibir);
     }
 
+    public int getQuartoEmFoco() {
+        return quartoEmFoco;
+    }
+
     public void focoQuarto() {
         SwingUtilities.invokeLater(() -> {
             if (quartoEmFoco == 0) {
                 quartoEmFoco = 0;
+            }
+            if (controller != null) {
+                controller.destacarQuartoSelecionado(quartoEmFoco);
             }
             alteraPainel();
         });
@@ -352,22 +355,22 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
             txtPessoas.setEnabled(false);
             Color corStatus;
             if (status.equals("livre")) {
-                corStatus = new Color(76, 175, 80); // Verde mais vibrante (Livre)
+                corStatus = new Color(34, 197, 94); // Green-500 (Livre)
                 botaoStatus.setEnabled(true);
                 alteradorPaineis.setEnabledAt(1, false);
                 iniciar();
             } else if (status.equals("manutencao")) {
-                corStatus = new Color(158, 158, 158); // Cinza mais vibrante (Manutenção)
+                corStatus = new Color(100, 116, 139); // Slate-500 (Manutenção)
                 botaoStatus.setEnabled(true);
                 alteradorPaineis.setEnabledAt(1, false);
                 iniciar();
             } else if (status.equals("reservado")) {
-                corStatus = new Color(33, 150, 243); // Azul mais vibrante (Reservado)
+                corStatus = new Color(59, 130, 246); // Blue-500 (Reservado)
                 botaoStatus.setEnabled(true);
                 alteradorPaineis.setEnabledAt(1, false);
                 iniciar();
             } else if (status.equals("limpeza")) {
-                corStatus = new Color(255, 193, 7); // Amarelo mais vibrante (Limpeza)
+                corStatus = new Color(250, 204, 21); // Yellow-400 (Limpeza)
                 botaoStatus.setEnabled(true);
                 alteradorPaineis.setEnabledAt(1, false);
                 iniciar();
@@ -396,11 +399,11 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                 atualizaAntecipado(idLoca);
 
                 PeriodoQuarto pAtual = new fquartos().getPeriodoAtual(quartoEmFoco);
-                corStatus = new Color(244, 67, 54); // Vermelho Padrão (Período)
+                corStatus = new Color(239, 68, 68); // Red-500 (Período)
 
                 // Verifica se é pernoite pelo objeto período OU pela string de status (Fallback)
                 if ((pAtual != null && pAtual.isPernoite()) || status.contains("pernoite")) {
-                    corStatus = new Color(156, 39, 176); // Roxo (Pernoite)
+                    corStatus = new Color(147, 51, 234); // Purple-600 (Pernoite)
                 }
 
                 setValorQuarto();
@@ -410,10 +413,10 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
             }
 
             this.painelSecundario.setBackground(corStatus);
-            this.painelSecundario2.setBackground(corStatus);
+            this.painelSecundario2.setBackground(Color.WHITE);
+            aplicarContrastePainelSecundario(corStatus);
 
-
-            lblNumero.setText(String.valueOf(quartoEmFoco));
+            lblNumero.setText(String.format("%02d", quartoEmFoco));
             painelSecundario.repaint();
         }
     }
@@ -778,7 +781,7 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                                 .addGap(23, 23, 23)
                                 .addComponent(lblNumero)
                                 .addGap(18, 18, 18)
-                                .addComponent(botaoStatus, javax.swing.GroupLayout.PREFERRED_SIZE, 337,
+                                .addComponent(botaoStatus, javax.swing.GroupLayout.PREFERRED_SIZE, 310,
                                         javax.swing.GroupLayout.PREFERRED_SIZE)
                                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)));
         jPanel3Layout.setVerticalGroup(
@@ -865,13 +868,18 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         painelSecundario.setLayout(painelSecundarioLayout);
         painelSecundarioLayout.setHorizontalGroup(
                 painelSecundarioLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addComponent(botaoEncerrar, javax.swing.GroupLayout.Alignment.TRAILING,
-                                javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE,
-                                Short.MAX_VALUE)
                         .addGroup(painelSecundarioLayout.createSequentialGroup()
-                                .addGap(13, 13, 13)
+                                .addGap(12, 12, 12)
                                 .addGroup(painelSecundarioLayout
                                         .createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                        .addComponent(botaoEncerrar, javax.swing.GroupLayout.Alignment.TRAILING,
+                                                javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE,
+                                                Short.MAX_VALUE)
+                                        .addComponent(botaoIniciar, javax.swing.GroupLayout.DEFAULT_SIZE,
+                                                javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                        .addComponent(botaoTroca, javax.swing.GroupLayout.Alignment.TRAILING,
+                                                javax.swing.GroupLayout.DEFAULT_SIZE,
+                                                javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                                         .addGroup(painelSecundarioLayout.createSequentialGroup()
                                                 .addGroup(painelSecundarioLayout
                                                         .createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -883,9 +891,9 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                                                         .addGroup(painelSecundarioLayout.createSequentialGroup()
                                                                 .addComponent(jLabel7)
                                                                 .addPreferredGap(
-                                                                        javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                                                        javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                                                 .addComponent(jLabel8)))
-                                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                                 .addGroup(painelSecundarioLayout
                                                         .createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                                                         .addComponent(lblValorConsumo)
@@ -898,10 +906,10 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                                                         .addGroup(painelSecundarioLayout.createSequentialGroup()
                                                                 .addComponent(jLabel11)
                                                                 .addPreferredGap(
-                                                                        javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                                                        javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                                                 .addComponent(jLabel12)
                                                                 .addPreferredGap(
-                                                                        javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                                                        javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                                                 .addComponent(lblHoraAdicional))
                                                         .addGroup(painelSecundarioLayout.createSequentialGroup()
                                                                 .addComponent(jLabel13)
@@ -909,28 +917,15 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                                                                         javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                                                 .addComponent(txtPessoas,
                                                                         javax.swing.GroupLayout.PREFERRED_SIZE, 43,
-                                                                        javax.swing.GroupLayout.PREFERRED_SIZE)))
-                                                .addGap(33, 33, 33))
+                                                                        javax.swing.GroupLayout.PREFERRED_SIZE))))
                                         .addGroup(painelSecundarioLayout.createSequentialGroup()
                                                 .addComponent(jButton4)
                                                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                                .addComponent(lblEntrada, javax.swing.GroupLayout.PREFERRED_SIZE, 306,
-                                                        javax.swing.GroupLayout.PREFERRED_SIZE)
-                                                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE,
-                                                        Short.MAX_VALUE))))
-                        .addGroup(painelSecundarioLayout.createSequentialGroup()
-                                .addComponent(jPanel3, javax.swing.GroupLayout.PREFERRED_SIZE,
-                                        javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addGap(0, 0, Short.MAX_VALUE))
-                        .addGroup(painelSecundarioLayout.createSequentialGroup()
-                                .addGroup(painelSecundarioLayout
-                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                        .addComponent(botaoIniciar, javax.swing.GroupLayout.DEFAULT_SIZE,
-                                                javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                        .addComponent(botaoTroca, javax.swing.GroupLayout.Alignment.TRAILING,
-                                                javax.swing.GroupLayout.DEFAULT_SIZE,
+                                                .addComponent(lblEntrada, javax.swing.GroupLayout.DEFAULT_SIZE, 300,
+                                                        Short.MAX_VALUE))
+                                        .addComponent(jPanel3, javax.swing.GroupLayout.DEFAULT_SIZE,
                                                 javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                                .addContainerGap()));
+                                .addGap(12, 12, 12)));
         painelSecundarioLayout.setVerticalGroup(
                 painelSecundarioLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                         .addGroup(painelSecundarioLayout.createSequentialGroup()
@@ -1334,21 +1329,21 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                                                         .addGroup(jPanel2Layout.createSequentialGroup()
                                                                 .addGap(6, 6, 6)
                                                                 .addComponent(jButton1,
-                                                                        javax.swing.GroupLayout.PREFERRED_SIZE, 180,
+                                                                        javax.swing.GroupLayout.PREFERRED_SIZE, 164,
                                                                         javax.swing.GroupLayout.PREFERRED_SIZE)
                                                                 .addPreferredGap(
                                                                         javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                                                 .addComponent(jButton2,
-                                                                        javax.swing.GroupLayout.PREFERRED_SIZE, 110,
+                                                                        javax.swing.GroupLayout.PREFERRED_SIZE, 98,
                                                                         javax.swing.GroupLayout.PREFERRED_SIZE)
                                                                 .addPreferredGap(
                                                                         javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                                                 .addComponent(jButton3,
-                                                                        javax.swing.GroupLayout.PREFERRED_SIZE, 180,
+                                                                        javax.swing.GroupLayout.PREFERRED_SIZE, 164,
                                                                         javax.swing.GroupLayout.PREFERRED_SIZE)
                                                                 .addGap(0, 0, Short.MAX_VALUE))
                                                         .addComponent(painelSecundario2))
-                                                .addGap(35, 35, 35))))
+                                                .addGap(12, 12, 12))))
                         .addGroup(jPanel2Layout.createSequentialGroup()
                                 .addGap(195, 195, 195)
                                 .addComponent(jLabel2)
@@ -1946,11 +1941,12 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         outroTimer.scheduleAtFixedRate(new TimerTask() {
             @Override
             public void run() {
-                srPane.removeAll();
-                mostraQuartos();
-                focoQuarto();
+                SwingUtilities.invokeLater(() -> {
+                    mostraQuartos();
+                    focoQuarto();
+                });
             }
-        }, 0, 20000); // Atualiza a cada 20 segundos
+        }, 20000, 20000); // Atualiza a cada 20 segundos na EDT sem destruir cards desnecessariamente
         ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
         scheduler.scheduleAtFixedRate(() -> {
             verificarReservasProximas();
@@ -2009,24 +2005,304 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     }
 
     private void customizarAbas() {
-        // Estilização Dark Modern para as abas
-        Color bgDark = new Color(30, 41, 59); // Slate-800
-        Color accentColor = new Color(37, 99, 235); // Blue-600
-
+        // Estilização moderna para as abas do inspetor de suíte
         alteradorPaineis.putClientProperty("JTabbedPane.tabType", "card");
-        alteradorPaineis.putClientProperty("JTabbedPane.showTabSeparators", true);
+        alteradorPaineis.putClientProperty("JTabbedPane.showTabSeparators", false);
         alteradorPaineis.putClientProperty("JTabbedPane.tabHeight", 40);
-        alteradorPaineis.putClientProperty("JTabbedPane.selectedBackground", bgDark);
-        alteradorPaineis.putClientProperty("JTabbedPane.selectedForeground", Color.WHITE);
-        alteradorPaineis.putClientProperty("JTabbedPane.tabInsets", new Insets(0, 20, 0, 20));
-        
-        // Fonte mais moderna
-        alteradorPaineis.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        
-        // Listener para mudar o estilo visual quando troca a aba (opcional, o card já resolve bem)
-        alteradorPaineis.addChangeListener(e -> {
-            // Pode adicionar efeitos extras aqui se desejar
-        });
+        alteradorPaineis.putClientProperty("JTabbedPane.tabInsets", new Insets(0, 22, 0, 22));
+        alteradorPaineis.putClientProperty("FlatLaf.style",
+                "selectedBackground: #0F172A; " +
+                "selectedForeground: #FFFFFF; " +
+                "foreground: #475569; " +
+                "hoverColor: #E2E8F0; " +
+                "underlineColor: #0F172A");
+        alteradorPaineis.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        alteradorPaineis.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+    }
+
+    /**
+     * Aplica upgrade visual moderno à TelaPrincipal mantendo todas as posições
+     * e fluxos operacionais intactos.
+     */
+    private void aplicarEstiloModernoTelaPrincipal() {
+        Color bgCanvas = new Color(238, 242, 246);    // Slate-100 suave
+        Color borderSubtle = new Color(226, 232, 240); // Slate-200
+        Color slate900 = new Color(15, 23, 42);
+        Color slate700 = new Color(51, 65, 85);
+        Color slate500 = new Color(100, 116, 139);
+        java.awt.Cursor handCursor = new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR);
+
+        // 1. Fundo geral da janela e áreas centrais
+        getContentPane().setBackground(bgCanvas);
+        srPane.setBackground(bgCanvas);
+        painelQuartos.setBackground(bgCanvas);
+        tabela.setBackground(bgCanvas);
+
+        // 2. Barra de Menu superior limpa e moderna
+        jMenuBar1.setBackground(Color.WHITE);
+        jMenuBar1.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, borderSubtle),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+
+        btCadastros.setText("Geral");
+        jMenu5.setText("Financeiro");
+        btFerramentas.setText("Ferramentas");
+
+        Font menuFont = new Font("Segoe UI", Font.BOLD, 13);
+        for (int i = 0; i < jMenuBar1.getMenuCount(); i++) {
+            javax.swing.JMenu m = jMenuBar1.getMenu(i);
+            if (m != null) {
+                m.setFont(menuFont);
+                m.setForeground(slate900);
+                m.setCursor(handCursor);
+                m.setMargin(new Insets(5, 10, 5, 10));
+            }
+        }
+
+        // 3. Painel Lateral Direito (Sidebar) - Logo nítida e tipografia moderna
+        jScrollPane1.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, borderSubtle));
+        jPanel2.setBackground(Color.WHITE);
+
+        try {
+            java.net.URL logoUrl = getClass().getResource("/imagens/iconeMotel.png");
+            if (logoUrl != null) {
+                java.awt.image.BufferedImage orig = javax.imageio.ImageIO.read(logoUrl);
+                if (orig != null) {
+                    int size = 58;
+                    java.awt.image.BufferedImage scaled = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    java.awt.Graphics2D g2 = scaled.createGraphics();
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.drawImage(orig, 0, 0, size, size, null);
+                    g2.dispose();
+                    jLabel2.setIcon(new javax.swing.ImageIcon(scaled));
+                }
+            }
+        } catch (Exception ex) {
+            logger.warn("Não foi possível carregar logo em alta resolução na barra lateral", ex);
+        }
+
+        jSeparator3.setForeground(borderSubtle);
+        jSeparator5.setForeground(borderSubtle);
+
+        jLabel5.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        jLabel5.setForeground(slate500);
+        lblPermissao.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblPermissao.setForeground(slate500);
+        lblUsuario.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        lblUsuario.setForeground(slate900);
+        lblCargo.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        lblCargo.setForeground(slate900);
+
+        // 4. Botões de Portão (ENTRADA / CORTINA / SAÍDA) com cores refinadas
+        jButton1.setCursor(handCursor);
+        jButton1.putClientProperty("FlatLaf.style",
+                "arc: 12; borderWidth: 0; focusWidth: 0; margin: 4,6,4,6; " +
+                "background: #16A34A; foreground: #FFFFFF; " +
+                "hoverBackground: #15803D; pressedBackground: #166534; " +
+                "font: bold 14");
+
+        jButton2.setCursor(handCursor);
+        jButton2.putClientProperty("FlatLaf.style",
+                "arc: 12; borderWidth: 0; focusWidth: 0; margin: 4,6,4,6; " +
+                "background: #475569; foreground: #FFFFFF; " +
+                "hoverBackground: #334155; pressedBackground: #1E293B; " +
+                "font: bold 13");
+
+        jButton3.setCursor(handCursor);
+        jButton3.putClientProperty("FlatLaf.style",
+                "arc: 12; borderWidth: 0; focusWidth: 0; margin: 4,6,4,6; " +
+                "background: #DC2626; foreground: #FFFFFF; " +
+                "hoverBackground: #B91C1C; pressedBackground: #991B1B; " +
+                "font: bold 14");
+
+        // 5. Inspetor da Suíte - Aba Principal
+        Color bgInicialPainel = new Color(248, 250, 252);
+        painelSecundario2.setBackground(Color.WHITE);
+        painelSecundario.setBackground(bgInicialPainel);
+
+        jPanel3.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(255, 255, 255, 70)),
+                BorderFactory.createEmptyBorder(6, 4, 8, 4)));
+
+        lblNumero.setFont(new Font("Segoe UI", Font.BOLD, 34));
+
+        botaoStatus.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        botaoStatus.setCursor(handCursor);
+        botaoStatus.putClientProperty("FlatLaf.style",
+                "arc: 10; background: #FFFFFF; foreground: #0F172A; " +
+                "hoverBackground: #F1F5F9; pressedBackground: #E2E8F0; " +
+                "borderColor: #CBD5E1; borderWidth: 1; focusWidth: 0; font: bold 13");
+
+        jButton4.setCursor(handCursor);
+        jButton4.setToolTipText("Acionar portão da suíte selecionada");
+        jButton4.putClientProperty("FlatLaf.style",
+                "arc: 10; background: #FFFFFF; " +
+                "hoverBackground: #F1F5F9; pressedBackground: #E2E8F0; " +
+                "borderColor: #CBD5E1; borderWidth: 1; focusWidth: 0");
+
+        lblEntrada.setFont(new Font("Segoe UI", Font.BOLD, 17));
+
+        Font lblMetricFont = new Font("Segoe UI", Font.BOLD, 13);
+        Font valMetricFont = new Font("Segoe UI", Font.BOLD, 15);
+        jLabel7.setFont(lblMetricFont);
+        jLabel8.setFont(lblMetricFont);
+        jLabel9.setFont(lblMetricFont);
+        jLabel10.setFont(lblMetricFont);
+        jLabel11.setFont(lblMetricFont);
+        jLabel12.setFont(lblMetricFont);
+        jLabel13.setFont(lblMetricFont);
+        lblValorQuarto.setFont(valMetricFont);
+        lblValorConsumo.setFont(valMetricFont);
+        lblHoraAdicional.setFont(valMetricFont);
+
+        txtPessoas.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        txtPessoas.setHorizontalAlignment(javax.swing.JTextField.CENTER);
+        txtPessoas.putClientProperty("FlatLaf.style",
+                "arc: 8; background: #FFFFFF; foreground: #0F172A; " +
+                "borderColor: #CBD5E1; focusedBorderColor: #0F172A; focusWidth: 2");
+
+        // Botões de ação da suíte (sem itálico antigo, alto contraste em qualquer cor de status)
+        botaoIniciar.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        botaoIniciar.setCursor(handCursor);
+        botaoIniciar.putClientProperty("FlatLaf.style",
+                "arc: 12; borderWidth: 0; focusWidth: 0; " +
+                "background: #0F172A; foreground: #FFFFFF; " +
+                "hoverBackground: #1E293B; pressedBackground: #334155; " +
+                "margin: 8,16,8,16; font: bold 16");
+
+        botaoEncerrar.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        botaoEncerrar.setCursor(handCursor);
+        botaoEncerrar.putClientProperty("FlatLaf.style",
+                "arc: 12; borderWidth: 1; borderColor: #E2E8F0; focusWidth: 0; " +
+                "background: #FFFFFF; foreground: #B91C1C; " +
+                "hoverBackground: #FEF2F2; pressedBackground: #FEE2E2; " +
+                "margin: 8,16,8,16; font: bold 16");
+
+        botaoTroca.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        botaoTroca.setCursor(handCursor);
+        botaoTroca.putClientProperty("FlatLaf.style",
+                "arc: 12; borderWidth: 0; focusWidth: 0; " +
+                "background: #1E293B; foreground: #FFFFFF; " +
+                "hoverBackground: #334155; pressedBackground: #0F172A; " +
+                "margin: 8,16,8,16; font: bold 15");
+
+        aplicarContrastePainelSecundario(bgInicialPainel);
+
+        // 6. Inspetor da Suíte - Aba Antecipado (Tabela e Card Financeiro)
+        jPanel5.setBackground(new Color(248, 250, 252));
+        jScrollPane2.setBorder(BorderFactory.createLineBorder(borderSubtle, 1));
+        jScrollPane2.getViewport().setBackground(Color.WHITE);
+
+        tabela1.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        tabela1.setRowHeight(28);
+        tabela1.setShowHorizontalLines(true);
+        tabela1.setShowVerticalLines(false);
+        tabela1.setGridColor(borderSubtle);
+        tabela1.setSelectionBackground(new Color(219, 234, 254));
+        tabela1.setSelectionForeground(slate900);
+        JTableHeader headerTabela1 = tabela1.getTableHeader();
+        if (headerTabela1 != null) {
+            headerTabela1.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            headerTabela1.setBackground(new Color(241, 245, 249));
+            headerTabela1.setForeground(slate700);
+            headerTabela1.setPreferredSize(new Dimension(headerTabela1.getPreferredSize().width, 32));
+        }
+
+        btBuscarProdutoAntecipado.setCursor(handCursor);
+        btBuscarProdutoAntecipado.putClientProperty("FlatLaf.style",
+                "arc: 8; borderWidth: 0; focusWidth: 0; " +
+                "background: #2563EB; foreground: #FFFFFF; " +
+                "hoverBackground: #1D4ED8; pressedBackground: #1E40AF; font: bold 12");
+
+        bt_inserirProduto.setCursor(handCursor);
+        bt_inserirProduto.putClientProperty("FlatLaf.style",
+                "arc: 8; borderWidth: 0; focusWidth: 0; " +
+                "background: #0284C7; foreground: #FFFFFF; " +
+                "hoverBackground: #0369A1; pressedBackground: #075985; font: bold 12");
+
+        bt_apagarProduto.setCursor(handCursor);
+        bt_apagarProduto.putClientProperty("FlatLaf.style",
+                "arc: 8; borderWidth: 0; focusWidth: 0; " +
+                "background: #DC2626; foreground: #FFFFFF; " +
+                "hoverBackground: #B91C1C; pressedBackground: #991B1B; font: bold 12");
+
+        jPanel6.setBackground(Color.WHITE);
+        jPanel6.putClientProperty("FlatLaf.style",
+                "arc: 12; border: 1,1,1,1,#E2E8F0,1,12; background: #FFFFFF");
+
+        jLabel1.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        jLabel1.setForeground(slate700);
+        jLabel3.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        jLabel3.setForeground(slate700);
+
+        String styleReadOnly = "arc: 8; background: #F8FAFC; foreground: #0F172A; borderColor: #CBD5E1; margin: 4,10,4,10";
+        txtAntecipado.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        txtAntecipado.putClientProperty("FlatLaf.style", styleReadOnly);
+        txtDescontoNegociado.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        txtDescontoNegociado.putClientProperty("FlatLaf.style", styleReadOnly);
+
+        bt_Antecipado.setCursor(handCursor);
+        bt_Antecipado.putClientProperty("FlatLaf.style",
+                "arc: 10; borderWidth: 0; focusWidth: 0; " +
+                "background: #16A34A; foreground: #FFFFFF; " +
+                "hoverBackground: #15803D; pressedBackground: #166534; font: bold 13");
+
+        btNegociar.setCursor(handCursor);
+        btNegociar.putClientProperty("FlatLaf.style",
+                "arc: 10; borderWidth: 0; focusWidth: 0; " +
+                "background: #D97706; foreground: #FFFFFF; " +
+                "hoverBackground: #B45309; pressedBackground: #92400E; font: bold 13");
+
+        // 7. Rodapé (Reservas + Alarme + Data e Hora em destaque)
+        painelBotton.setBackground(Color.WHITE);
+        painelBotton.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, borderSubtle));
+
+        painelReservasProximas.setBackground(new Color(248, 250, 252));
+        painelReservasProximas.putClientProperty("FlatLaf.style",
+                "arc: 12; border: 1,1,1,1,#CBD5E1,1,12; background: #F8FAFC");
+        labelReservas.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        labelReservas.setForeground(slate700);
+
+        labelData.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        labelData.setForeground(slate700);
+        labelData.setOpaque(true);
+        labelData.setBackground(new Color(241, 245, 249));
+        labelData.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(borderSubtle, 1),
+                BorderFactory.createEmptyBorder(5, 12, 5, 12)));
+
+        labelHora.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        labelHora.setForeground(Color.WHITE);
+        labelHora.setOpaque(true);
+        labelHora.setBackground(slate900);
+        labelHora.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(slate900, 1),
+                BorderFactory.createEmptyBorder(5, 14, 5, 14)));
+    }
+
+    private void aplicarContrastePainelSecundario(Color bg) {
+        if (bg == null) {
+            return;
+        }
+        double luminancia = (0.299 * bg.getRed() + 0.587 * bg.getGreen() + 0.114 * bg.getBlue()) / 255.0;
+        Color fgPrincipal = (luminancia > 0.65) ? new Color(15, 23, 42) : Color.WHITE;
+        Color fgSuave = (luminancia > 0.65) ? new Color(51, 65, 85) : new Color(255, 255, 255, 230);
+
+        lblNumero.setForeground(fgPrincipal);
+        lblEntrada.setForeground(fgPrincipal);
+        lblValorQuarto.setForeground(fgPrincipal);
+        lblValorConsumo.setForeground(fgPrincipal);
+        lblHoraAdicional.setForeground(fgPrincipal);
+
+        jLabel7.setForeground(fgSuave);
+        jLabel8.setForeground(fgSuave);
+        jLabel9.setForeground(fgSuave);
+        jLabel10.setForeground(fgSuave);
+        jLabel11.setForeground(fgSuave);
+        jLabel12.setForeground(fgSuave);
+        jLabel13.setForeground(fgSuave);
     }
 
     public static void abrirURL(String url) {
@@ -2095,6 +2371,9 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
 
     @Override
     public void quartoClicado(int numeroQuartoSelecionado) {
+        if (quartoEmFoco != numeroQuartoSelecionado && alteradorPaineis.getSelectedIndex() != 0) {
+            alteradorPaineis.setSelectedIndex(0);
+        }
         quartoEmFoco = numeroQuartoSelecionado;
         focoQuarto();
 
@@ -2139,12 +2418,12 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                 JOptionPane.showMessageDialog(null, "Não possui permissão! Somente admin");
             }
         });
-        verLocacaoItem.setFont(new Font("Arial", Font.PLAIN, 16));
-        editarLocacaoItem.setFont(new Font("Arial", Font.PLAIN, 16));
+        verLocacaoItem.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        editarLocacaoItem.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         popupMenu.add(editarLocacaoItem);
         popupMenu.addSeparator();
         itemPortaoManualPopup = new JMenuItem("Definir Portão como Manual");
-        itemPortaoManualPopup.setFont(new Font("Arial", Font.PLAIN, 16));
+        itemPortaoManualPopup.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         try {
             itemPortaoManualPopup.setIcon(new javax.swing.ImageIcon(getClass().getResource("/imagens/ferramentas.png")));
         } catch (Exception ignored) {}
@@ -2760,8 +3039,8 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                     radioPeriodo.setSelected(true);
                     radioPernoite.setSelected(false);
                 }
-                radioPeriodo.setFont(new Font("Arial", Font.PLAIN, 16));
-                radioPernoite.setFont(new Font("Arial", Font.PLAIN, 16));
+                radioPeriodo.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+                radioPernoite.setFont(new Font("Segoe UI", Font.PLAIN, 14));
             } else {
                 menuStatus.show(botaoStatus, 20, 20);
             }

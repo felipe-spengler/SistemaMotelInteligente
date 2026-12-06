@@ -570,7 +570,6 @@ public class CaixaFrameModerno extends JFrame {
             idCaixa, v, saldoIni, antecipadoOutro, antecipadoDetalhado, totalJustificativas);
         com.motelinteligente.dados.ImpressoraService.imprimirProdutosVendidosPorQuarto(idCaixa);
         jaImprimiu = true;
-        JOptionPane.showMessageDialog(this, "Extrato enviado para a impressora!");
     }
 
     private void fecharCaixa() {

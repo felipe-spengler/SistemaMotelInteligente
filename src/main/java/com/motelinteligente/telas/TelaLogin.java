@@ -1,29 +1,47 @@
 package com.motelinteligente.telas;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatIntelliJLaf;
 import com.motelinteligente.dados.CacheDados;
-import com.motelinteligente.dados.CarregarVariaveis;
 import com.motelinteligente.dados.LoggingInitializer;
 import com.motelinteligente.dados.MotelInteligenteApplication;
 import com.motelinteligente.dados.configGlobal;
 import com.motelinteligente.dados.ffuncionario;
+import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
+
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Image;
+import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.net.URL;
+import javax.imageio.ImageIO;
+import javax.swing.BorderFactory;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
-import javax.swing.JTextField;
-import javax.swing.JOptionPane;
-import java.awt.Toolkit;
-import javax.swing.JFrame;
 import javax.swing.JProgressBar;
+import javax.swing.JTextField;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 /**
+ * Tela de Login principal do sistema Motel Inteligente.
  *
  * @author felipespengler
  */
@@ -37,152 +55,262 @@ public class TelaLogin extends javax.swing.JFrame {
     JProgressBar barraProgesso = new javax.swing.JProgressBar();
 
     public TelaLogin() throws IOException {
-        // Inicializa o contexto do Spring
-        FlatIntelliJLaf.setup();
-        setVisible(true);
-
+        aplicarTemaModernoGlobal();
         initComponents();
         insereIcone(this);
 
-        txt_senha.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-                    bt_entrar.doClick();
-                }
-            }
-        });
+        // Enter no campo usuário avança para a senha; Enter na senha aciona o botão padrão (Entrar)
+        txt_login.addActionListener(e -> txt_senha.requestFocusInWindow());
+
+        getRootPane().setDefaultButton(bt_entrar);
+        SwingUtilities.invokeLater(() -> txt_login.requestFocusInWindow());
     }
 
-    // <editor-fold defaultstate="collapsed" desc="Generated
-    // Code">//GEN-BEGIN:initComponents
+    public static void aplicarTemaModernoGlobal() {
+        try {
+            FlatIntelliJLaf.setup();
+            UIManager.put("Button.arc", 10);
+            UIManager.put("Component.arc", 10);
+            UIManager.put("TextComponent.arc", 10);
+            UIManager.put("ProgressBar.arc", 10);
+            UIManager.put("ScrollBar.thumbArc", 999);
+            UIManager.put("ScrollBar.width", 10);
+            UIManager.put("ScrollBar.showButtons", false);
+            UIManager.put("Component.focusWidth", 1);
+            UIManager.put("Component.innerFocusWidth", 0);
+            UIManager.put("TabbedPane.showTabSeparators", false);
+            UIManager.put("Table.showHorizontalLines", true);
+            UIManager.put("Table.showVerticalLines", false);
+            UIManager.put("MenuBar.background", Color.WHITE);
+        } catch (Exception ex) {
+            logger.warn("Não foi possível configurar propriedades globais do FlatLaf", ex);
+        }
+    }
+
+    private ImageIcon carregarLogoRedimensionada(String resourcePath, int width, int height) {
+        try {
+            URL url = getClass().getResource(resourcePath);
+            if (url == null) {
+                return null;
+            }
+            BufferedImage original = ImageIO.read(url);
+            if (original == null) {
+                return new ImageIcon(url);
+            }
+            BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g2 = scaled.createGraphics();
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.drawImage(original, 0, 0, width, height, null);
+            g2.dispose();
+            return new ImageIcon(scaled);
+        } catch (Exception e) {
+            logger.warn("Falha ao redimensionar logo {}", resourcePath, e);
+            try {
+                ImageIcon fallback = new ImageIcon(getClass().getResource(resourcePath));
+                Image img = fallback.getImage().getScaledInstance(width, height, Image.SCALE_SMOOTH);
+                return new ImageIcon(img);
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+    }
+
     private void initComponents() {
-
-        jPanel1 = new javax.swing.JPanel();
-        jLabel1 = new javax.swing.JLabel();
-        jLabel2 = new javax.swing.JLabel();
-        txt_login = new javax.swing.JTextField();
-        jLabel3 = new javax.swing.JLabel();
-        txt_senha = new javax.swing.JPasswordField();
-        bt_entrar = new javax.swing.JButton();
-        bt_sair = new javax.swing.JButton();
-
         setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
-        setTitle("Motel Inteligente - Login\n");
-        setBackground(new java.awt.Color(255, 255, 255));
+        setTitle("Motel Inteligente - Acesso ao Sistema");
         setResizable(false);
 
-        jPanel1.setBackground(new java.awt.Color(255, 255, 255));
+        // Fundo externo com gradiente Slate escuro elegante
+        JPanel fundoGradiente = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
+                GradientPaint gp = new GradientPaint(
+                        0, 0, new Color(15, 23, 42),      // Slate-900
+                        w, h, new Color(30, 41, 59));     // Slate-800
+                g2.setPaint(gp);
+                g2.fillRect(0, 0, w, h);
 
-        try {
-            javax.swing.ImageIcon iconOrig = new javax.swing.ImageIcon(getClass().getResource("/imagens/iconeMotel.png"));
-            java.awt.Image imgScale = iconOrig.getImage().getScaledInstance(130, 130, java.awt.Image.SCALE_SMOOTH);
-            jLabel1.setIcon(new javax.swing.ImageIcon(imgScale));
-            jLabel1.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-        } catch (Exception ex) {
-            jLabel1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/imagens/iconeMotel.png")));
+                // Detalhe geométrico sutil no topo para profundidade
+                g2.setColor(new Color(220, 38, 38, 22));
+                g2.fillOval(-80, -100, 280, 280);
+                g2.setColor(new Color(255, 255, 255, 8));
+                g2.fillOval(w - 180, h - 180, 280, 280);
+                g2.dispose();
+            }
+        };
+        fundoGradiente.setLayout(new MigLayout("fill, insets 28 28 18 28", "[center]", "[grow, center][]"));
+
+        // Card central branco com cantos arredondados e barra vermelha da marca no topo
+        jPanel1 = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
+                int arc = 20;
+
+                // Sombra suave sob o card
+                g2.setColor(new Color(0, 0, 0, 55));
+                g2.fillRoundRect(3, 5, w - 6, h - 6, arc, arc);
+
+                // Corpo branco do card
+                RoundRectangle2D cardShape = new RoundRectangle2D.Float(0, 0, w - 4, h - 6, arc, arc);
+                g2.setClip(cardShape);
+                g2.setColor(Color.WHITE);
+                g2.fill(cardShape);
+
+                // Faixa superior crimson (identidade visual Motel Inteligente)
+                GradientPaint barPaint = new GradientPaint(
+                        0, 0, new Color(220, 38, 38),
+                        w, 0, new Color(185, 28, 28));
+                g2.setPaint(barPaint);
+                g2.fillRect(0, 0, w, 5);
+
+                g2.setClip(null);
+                g2.setColor(new Color(226, 232, 240));
+                g2.draw(cardShape);
+                g2.dispose();
+            }
+        };
+        jPanel1.setOpaque(false);
+        jPanel1.setLayout(new MigLayout(
+                "fillx, insets 30 34 28 34",
+                "[grow, fill]",
+                "[]10[]2[]22[]6[]14[]6[]24[]"
+        ));
+
+        // Logo oficial centralizada em container elegante
+        jLabel1 = new JLabel();
+        jLabel1.setHorizontalAlignment(SwingConstants.CENTER);
+        jLabel1.setVerticalAlignment(SwingConstants.CENTER);
+        ImageIcon logoIcon = carregarLogoRedimensionada("/imagens/iconeMotel.png", 92, 92);
+        if (logoIcon != null) {
+            jLabel1.setIcon(logoIcon);
         }
+        jPanel1.add(jLabel1, "alignx center, wrap");
 
-        jLabel2.setText("Login:");
+        // Título e subtítulo centralizados
+        JLabel lblTitulo = new JLabel("Motel Inteligente", SwingConstants.CENTER);
+        lblTitulo.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        lblTitulo.setForeground(new Color(15, 23, 42));
+        jPanel1.add(lblTitulo, "alignx center, wrap");
 
-        txt_login.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                txt_loginActionPerformed(evt);
-            }
-        });
+        JLabel lblSubtitulo = new JLabel("Entre com suas credenciais para continuar", SwingConstants.CENTER);
+        lblSubtitulo.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        lblSubtitulo.setForeground(new Color(100, 116, 139));
+        jPanel1.add(lblSubtitulo, "alignx center, wrap");
 
-        jLabel3.setText("Senha:");
+        // Campo Usuário
+        jLabel2 = new JLabel("Usuário");
+        jLabel2.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        jLabel2.setForeground(new Color(51, 65, 85));
+        jPanel1.add(jLabel2, "wrap");
 
-        txt_senha.addKeyListener(new java.awt.event.KeyAdapter() {
-            public void keyPressed(java.awt.event.KeyEvent evt) {
-                txt_senhaKeyPressed(evt);
-            }
-        });
+        txt_login = new JTextField();
+        txt_login.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        txt_login.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Digite seu usuário");
+        txt_login.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+        txt_login.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 10; " +
+                "background: #F8FAFC; " +
+                "borderColor: #CBD5E1; " +
+                "focusedBorderColor: #DC2626; " +
+                "focusWidth: 2; " +
+                "innerFocusWidth: 0; " +
+                "margin: 6,12,6,12");
+        txt_login.setPreferredSize(new Dimension(0, 42));
+        jPanel1.add(txt_login, "growx, h 42!, wrap");
 
-        bt_entrar.setText("Entrar");
-        bt_entrar.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
-        bt_entrar.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                bt_entrarActionPerformed(evt);
-            }
-        });
+        // Campo Senha
+        jLabel3 = new JLabel("Senha");
+        jLabel3.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        jLabel3.setForeground(new Color(51, 65, 85));
+        jPanel1.add(jLabel3, "wrap");
 
-        bt_sair.setText("Sair");
-        bt_sair.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
-        bt_sair.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                bt_sairActionPerformed(evt);
-            }
-        });
+        txt_senha = new JPasswordField();
+        txt_senha.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        txt_senha.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Digite sua senha");
+        txt_senha.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 10; " +
+                "background: #F8FAFC; " +
+                "borderColor: #CBD5E1; " +
+                "focusedBorderColor: #DC2626; " +
+                "focusWidth: 2; " +
+                "innerFocusWidth: 0; " +
+                "showRevealButton: true; " +
+                "margin: 6,12,6,12");
+        txt_senha.setPreferredSize(new Dimension(0, 42));
+        jPanel1.add(txt_senha, "growx, h 42!, wrap");
 
-        javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
-        jPanel1.setLayout(jPanel1Layout);
-        jPanel1Layout.setHorizontalGroup(
-                jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addGroup(jPanel1Layout.createSequentialGroup()
-                                .addGap(92, 92, 92)
-                                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                        .addComponent(jLabel1)
-                                        .addGroup(jPanel1Layout
-                                                .createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING, false)
-                                                .addComponent(jLabel3, javax.swing.GroupLayout.Alignment.LEADING)
-                                                .addComponent(jLabel2, javax.swing.GroupLayout.Alignment.LEADING)
-                                                .addComponent(txt_login, javax.swing.GroupLayout.Alignment.LEADING)
-                                                .addComponent(txt_senha, javax.swing.GroupLayout.Alignment.LEADING)
-                                                .addGroup(jPanel1Layout.createSequentialGroup()
-                                                        .addComponent(bt_sair, javax.swing.GroupLayout.PREFERRED_SIZE,
-                                                                134, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                                        .addPreferredGap(
-                                                                javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                                                        .addComponent(bt_entrar, javax.swing.GroupLayout.PREFERRED_SIZE,
-                                                                169, javax.swing.GroupLayout.PREFERRED_SIZE))))
-                                .addContainerGap(85, Short.MAX_VALUE)));
-        jPanel1Layout.setVerticalGroup(
-                jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addGroup(jPanel1Layout.createSequentialGroup()
-                                .addContainerGap()
-                                .addComponent(jLabel1)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED,
-                                        javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                .addComponent(jLabel2)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                .addComponent(txt_login, javax.swing.GroupLayout.PREFERRED_SIZE, 38,
-                                        javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                .addComponent(jLabel3)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                .addComponent(txt_senha, javax.swing.GroupLayout.PREFERRED_SIZE, 38,
-                                        javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addGap(18, 18, 18)
-                                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                                        .addComponent(bt_entrar, javax.swing.GroupLayout.PREFERRED_SIZE, 37,
-                                                javax.swing.GroupLayout.PREFERRED_SIZE)
-                                        .addComponent(bt_sair, javax.swing.GroupLayout.PREFERRED_SIZE, 37,
-                                                javax.swing.GroupLayout.PREFERRED_SIZE))
-                                .addGap(50, 50, 50)));
+        // Painel de botões (Sair à esquerda, Entrar principal à direita)
+        JPanel painelBotoes = new JPanel(new MigLayout("fillx, insets 0", "[36%, fill]10[64%, fill]", "[]"));
+        painelBotoes.setOpaque(false);
 
-        javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
-        getContentPane().setLayout(layout);
-        layout.setHorizontalGroup(
-                layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addGroup(layout.createSequentialGroup()
-                                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE,
-                                        javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)));
-        layout.setVerticalGroup(
-                layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE,
-                                javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE));
+        bt_sair = new JButton("Sair");
+        bt_sair.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        bt_sair.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        bt_sair.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 10; " +
+                "background: #F1F5F9; " +
+                "foreground: #475569; " +
+                "hoverBackground: #E2E8F0; " +
+                "pressedBackground: #CBD5E1; " +
+                "borderColor: #CBD5E1; " +
+                "borderWidth: 1; " +
+                "focusWidth: 0");
+        bt_sair.addActionListener(this::bt_sairActionPerformed);
 
-        pack();
+        bt_entrar = new JButton("Entrar");
+        bt_entrar.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        bt_entrar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        bt_entrar.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 10; " +
+                "background: #DC2626; " +
+                "foreground: #FFFFFF; " +
+                "hoverBackground: #B91C1C; " +
+                "pressedBackground: #991B1B; " +
+                "default.background: #DC2626; " +
+                "default.foreground: #FFFFFF; " +
+                "default.hoverBackground: #B91C1C; " +
+                "default.pressedBackground: #991B1B; " +
+                "default.borderWidth: 0; " +
+                "borderWidth: 0; " +
+                "focusWidth: 0");
+        bt_entrar.addActionListener(this::bt_entrarActionPerformed);
+
+        painelBotoes.add(bt_sair, "h 44!");
+        painelBotoes.add(bt_entrar, "h 44!");
+        jPanel1.add(painelBotoes, "growx");
+
+        fundoGradiente.add(jPanel1, "w 376!, wrap");
+
+        // Rodapé discreto
+        JLabel lblRodape = new JLabel("Motel Inteligente  •  Sistema de Gestão", SwingConstants.CENTER);
+        lblRodape.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        lblRodape.setForeground(new Color(148, 163, 184));
+        lblRodape.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        fundoGradiente.add(lblRodape, "alignx center");
+
+        setContentPane(fundoGradiente);
+        setSize(446, 540);
         setLocationRelativeTo(null);
-    }// </editor-fold>//GEN-END:initComponents
+    }
 
     public void insereIcone(JFrame frame) {
         try {
             frame.setIconImage(Toolkit.getDefaultToolkit().getImage(getClass().getResource("/imagens/iconeMotel.png")));
             txt_login.grabFocus();
         } catch (Exception e) {
+            logger.warn("Não foi possível definir ícone na janela de login", e);
         }
     }
 
@@ -226,132 +354,134 @@ public class TelaLogin extends javax.swing.JFrame {
         this.txt_senha = txt_senha;
     }
 
-    private void bt_entrarActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_bt_entrarActionPerformed
-        texto_login = txt_login.getText();
+    private void bt_entrarActionPerformed(java.awt.event.ActionEvent evt) {
+        texto_login = txt_login.getText().trim();
         barraProgesso.setValue(0);
+        texto_senha = new String(txt_senha.getPassword());
 
-        texto_senha = txt_senha.getText();
-        logger.info("[LOGIN] Tentativa de login com usuário='{}'", texto_login);
-        String cargo = new ffuncionario().verificaLogin(texto_login, texto_senha);
-        if (cargo != null) {
-            logger.info("[LOGIN] Login bem-sucedido para usuário='{}', cargo='{}'", texto_login, cargo);
-            // Carregar dados diretamente na tela de login
-            CacheDados cache = CacheDados.getInstancia();
-            configGlobal configuracoes = configGlobal.getInstance();
-
-            // Carrega informações globais de configuração do usuário logado
-            // logger.info("[LOGIN] Antes de carregarInformacoes");
-            configuracoes.carregarInformacoes(cargo, texto_login);
-            // logger.info("[LOGIN] Depois de carregarInformacoes");
-
-            // logger.info("[LOGIN] Antes de carregarDadosQuarto");
-            cache.carregarDadosQuarto();
-            // logger.info("[LOGIN] Depois de carregarDadosQuarto");
-
-            // Carrega Arduino em todas as filiais com monitor de resiliência ativo
-            if (!configuracoes.isFlagArduino()) {
-                new Thread(() -> {
-                    try {
-                        CacheDados.carregaArduino();
-                        CacheDados.iniciarMonitorArduino();
-                        configuracoes.setFlagArduino(true);
-                    } catch (Exception ex) {
-                        logger.error("[LOGIN] Erro ao carregar Arduino em background", ex);
-                    }
-                }, "ArduinoInit").start();
+        if (texto_login.isEmpty() || texto_senha.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Por favor, informe o usuário e a senha para entrar.",
+                    "Campos obrigatórios",
+                    JOptionPane.WARNING_MESSAGE);
+            if (texto_login.isEmpty()) {
+                txt_login.requestFocusInWindow();
+            } else {
+                txt_senha.requestFocusInWindow();
             }
-
-            // Iniciar sistema Spring, se ainda não foi iniciado
-            if (!configuracoes.isFlagSistemaSpring()) {
-                new Thread(() -> {
-                    MotelInteligenteApplication.main(new String[] {});
-                }).start();
-                configuracoes.setFlagSistemaSpring(true);
-            }
-
-            // Abrir diretamente a tela principal
-            // logger.info("[LOGIN] Abrindo TelaPrincipal...");
-            try {
-                TelaPrincipal tela = new TelaPrincipal();
-                // logger.info("[LOGIN] TelaPrincipal instanciada");
-                tela.setVisible(true);
-                // logger.info("[LOGIN] TelaPrincipal setVisible chamado");
-
-                // Fechar a tela de login
-                dispose();
-                // logger.info("[LOGIN] Login disposed");
-
-                // Salvar sessão para caso de atualização automática
-                configuracoes.setSenhaTemporaria(texto_senha);
-            } catch (Exception ex) {
-                logger.error("[LOGIN] Erro ao abrir tela principal", ex);
-                JOptionPane.showMessageDialog(null, "Erro ao abrir a tela principal: " + ex.getMessage());
-            }
-        } else {
-            logger.info("[LOGIN] Credenciais inválidas para usuário='{}'", texto_login);
-            JOptionPane.showMessageDialog(null, "Erro no login!!");
+            return;
         }
-    }// GEN-LAST:event_bt_entrarActionPerformed
 
-    private void txt_loginActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_txt_loginActionPerformed
-        // TODO add your handling code here:
-    }// GEN-LAST:event_txt_loginActionPerformed
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        bt_entrar.setEnabled(false);
+        bt_sair.setEnabled(false);
 
-    private void bt_sairActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_bt_sairActionPerformed
-        // TODO add your handling code here:
+        try {
+            logger.info("[LOGIN] Tentativa de login com usuário='{}'", texto_login);
+            String cargoEncontrado = new ffuncionario().verificaLogin(texto_login, texto_senha);
+            if (cargoEncontrado != null) {
+                this.cargo = cargoEncontrado;
+                logger.info("[LOGIN] Login bem-sucedido para usuário='{}', cargo='{}'", texto_login, cargoEncontrado);
+
+                CacheDados cache = CacheDados.getInstancia();
+                configGlobal configuracoes = configGlobal.getInstance();
+
+                configuracoes.carregarInformacoes(cargoEncontrado, texto_login);
+                cache.carregarDadosQuarto();
+
+                // Carrega Arduino em todas as filiais com monitor de resiliência ativo
+                if (!configuracoes.isFlagArduino()) {
+                    new Thread(() -> {
+                        try {
+                            CacheDados.carregaArduino();
+                            CacheDados.iniciarMonitorArduino();
+                            configuracoes.setFlagArduino(true);
+                        } catch (Exception ex) {
+                            logger.error("[LOGIN] Erro ao carregar Arduino em background", ex);
+                        }
+                    }, "ArduinoInit").start();
+                }
+
+                // Iniciar sistema Spring, se ainda não foi iniciado
+                if (!configuracoes.isFlagSistemaSpring()) {
+                    new Thread(() -> {
+                        MotelInteligenteApplication.main(new String[] {});
+                    }).start();
+                    configuracoes.setFlagSistemaSpring(true);
+                }
+
+                // Abrir diretamente a tela principal
+                try {
+                    TelaPrincipal tela = new TelaPrincipal();
+                    tela.setVisible(true);
+
+                    // Fechar a tela de login
+                    dispose();
+
+                    // Salvar sessão para caso de atualização automática
+                    configuracoes.setSenhaTemporaria(texto_senha);
+                } catch (Exception ex) {
+                    logger.error("[LOGIN] Erro ao abrir tela principal", ex);
+                    JOptionPane.showMessageDialog(this, "Erro ao abrir a tela principal: " + ex.getMessage(),
+                            "Erro", JOptionPane.ERROR_MESSAGE);
+                }
+            } else {
+                logger.info("[LOGIN] Credenciais inválidas para usuário='{}'", texto_login);
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Usuário ou senha incorretos. Tente novamente.",
+                        "Erro no login",
+                        JOptionPane.ERROR_MESSAGE);
+                txt_senha.selectAll();
+                txt_senha.requestFocusInWindow();
+            }
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+            bt_entrar.setEnabled(true);
+            bt_sair.setEnabled(true);
+        }
+    }
+
+    private void bt_sairActionPerformed(java.awt.event.ActionEvent evt) {
         System.exit(0);
-    }// GEN-LAST:event_bt_sairActionPerformed
-
-    private void txt_senhaKeyPressed(java.awt.event.KeyEvent evt) {// GEN-FIRST:event_txt_senhaKeyPressed
-        // TODO add your handling code here:
-    }// GEN-LAST:event_txt_senhaKeyPressed
+    }
 
     /**
      * @param args the command line arguments
      */
     public static void main(String args[]) throws IOException {
         LoggingInitializer.init();
+        aplicarTemaModernoGlobal();
 
-        // Configuração do Tema Moderno (FlatLaf IntelliJ)
-        try {
-            FlatIntelliJLaf.setup();
-            UIManager.put("Button.arc", 10);
-            UIManager.put("Component.arc", 10);
-            UIManager.put("TextComponent.arc", 10);
-        } catch (Exception ex) {
-            java.util.logging.Logger.getLogger(TelaLogin.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        }
-
-        /* Create and display the form */
         final String[] arguments = args;
         java.awt.EventQueue.invokeLater(() -> {
             try {
                 TelaLogin login = new TelaLogin();
-                
-                // Se for auto-login, mantém a tela invisível até tentar logar
+
                 boolean isAuto = false;
                 if (arguments != null) {
                     for (String arg : arguments) {
-                        if ("--after-update".equals(arg)) isAuto = true;
+                        if ("--after-update".equals(arg)) {
+                            isAuto = true;
+                        }
                     }
                 }
-                
+
                 if (!isAuto) {
                     login.setVisible(true);
                 }
-                
+
                 login.checkAutoLogin(arguments);
-                
-                // Se o auto-login falhar (não fechar a tela), aí sim mostramos
-                if (isAuto && login.isVisible() == false && !login.isDisplayable()) {
+
+                if (isAuto && !login.isVisible() && !login.isDisplayable()) {
                     // Já logou e deu dispose, sucesso!
                 } else if (isAuto) {
                     login.setVisible(true);
                 }
-                
             } catch (IOException ex) {
-                java.util.logging.Logger.getLogger(TelaLogin.class.getName()).log(java.util.logging.Level.SEVERE, null,
-                        ex);
+                java.util.logging.Logger.getLogger(TelaLogin.class.getName())
+                        .log(java.util.logging.Level.SEVERE, null, ex);
             }
         });
     }
@@ -372,16 +502,18 @@ public class TelaLogin extends javax.swing.JFrame {
             if (sessionFile.exists()) {
                 if (afterUpdate) {
                     byte[] encodedBytes = java.nio.file.Files.readAllBytes(sessionFile.toPath());
-                    String decoded = new String(java.util.Base64.getDecoder().decode(encodedBytes), java.nio.charset.StandardCharsets.UTF_8);
+                    String decoded = new String(
+                            java.util.Base64.getDecoder().decode(encodedBytes),
+                            java.nio.charset.StandardCharsets.UTF_8);
                     String[] parts = decoded.split(":");
-                    
+
                     if (parts.length == 2) {
                         txt_login.setText(parts[0]);
                         txt_senha.setText(parts[1]);
                         bt_entrar.doClick();
                     }
                 }
-                
+
                 // Sempre remove o arquivo temporário para não deixar resíduos de sessão no disco
                 sessionFile.delete();
             }
@@ -390,7 +522,6 @@ public class TelaLogin extends javax.swing.JFrame {
         }
     }
 
-    // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JButton bt_entrar;
     private javax.swing.JButton bt_sair;
     private javax.swing.JLabel jLabel1;
@@ -399,5 +530,4 @@ public class TelaLogin extends javax.swing.JFrame {
     private javax.swing.JPanel jPanel1;
     private javax.swing.JTextField txt_login;
     private javax.swing.JPasswordField txt_senha;
-    // End of variables declaration//GEN-END:variables
 }

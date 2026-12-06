@@ -67,21 +67,21 @@ public class ReservaService {
                     }
                 }
 
-                String dataHora = hora + "/" + data;
-                textoHTML.append("<div style='font-size: 14px;'>")
-                        .append("<span style='color: blue;'>&#9679;</span> Reserva: Nº <b style='color: red;'>")
+                String dataHora = hora + " • " + data;
+                textoHTML.append("<div style='font-family: Segoe UI, sans-serif; font-size: 12px; color: #334155; padding: 2px 0;'>")
+                        .append("<span style='color: #2563EB;'>&#9679;</span> <b>Suíte ")
                         .append(numero)
-                        .append("</b> - <b style='color: red;'>")
+                        .append("</b> &nbsp;|&nbsp; <b style='color: #DC2626;'>")
                         .append(dataHora)
-                        .append("</b> - pago <b style='color: red;'>")
+                        .append("</b> &nbsp;|&nbsp; Pago: <b style='color: #15803D;'>R$ ")
                         .append(valorPago)
-                        .append("</b> - <span style='color: black;'>")
+                        .append("</b> &nbsp;-&nbsp; <span style='color: #0F172A;'>")
                         .append(nome)
-                        .append("</span></div><br>");
+                        .append("</span></div>");
             }
 
             if (!temReservas) {
-                textoHTML.append("Nenhuma reserva nas proximas 24h.");
+                textoHTML.append("<div style='font-family: Segoe UI, sans-serif; font-size: 13px; color: #64748B;'>Nenhuma reserva programada nas próximas 12h.</div>");
             }
 
             textoHTML.append("</html>");
@@ -89,7 +89,7 @@ public class ReservaService {
 
         } catch (Exception e) {
             logger.error("Erro ao verificar reservas próximas no ReservaService: {}", e.getMessage(), e);
-            return "<html>Nenhuma reserva nas proximas 24h.</html>";
+            return "<html><div style='font-family: Segoe UI, sans-serif; font-size: 13px; color: #64748B;'>Nenhuma reserva programada nas próximas 12h.</div></html>";
         }
     }
 }
