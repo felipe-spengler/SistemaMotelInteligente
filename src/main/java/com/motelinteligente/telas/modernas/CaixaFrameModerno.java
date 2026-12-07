@@ -568,7 +568,7 @@ public class CaixaFrameModerno extends JFrame {
 
         com.motelinteligente.dados.ImpressoraService.imprimirFechamentoCaixa(
             idCaixa, v, saldoIni, antecipadoOutro, antecipadoDetalhado, totalJustificativas);
-        com.motelinteligente.dados.ImpressoraService.imprimirProdutosVendidosPorQuarto(idCaixa);
+        com.motelinteligente.dados.ImpressoraService.imprimirProdutosVendidos(idCaixa);
         jaImprimiu = true;
     }
 
@@ -610,9 +610,9 @@ public class CaixaFrameModerno extends JFrame {
                     com.motelinteligente.dados.ImpressoraService.imprimirFechamentoCaixa(
                         idCaixa, v, saldoIni, antecipadoOutro, antecipadoDetalhado, totalJustificativas
                     );
-                    com.motelinteligente.dados.ImpressoraService.imprimirProdutosVendidosPorQuarto(idCaixa);
+                    com.motelinteligente.dados.ImpressoraService.imprimirProdutosVendidos(idCaixa);
                 } else {
-                    com.motelinteligente.dados.ImpressoraService.imprimirProdutosVendidosPorQuarto(idCaixa);
+                    com.motelinteligente.dados.ImpressoraService.imprimirProdutosVendidos(idCaixa);
                 }
 
                 configGlobal.getInstance().setCaixa(0);

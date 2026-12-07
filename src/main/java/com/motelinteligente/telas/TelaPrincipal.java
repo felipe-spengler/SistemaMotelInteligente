@@ -112,6 +112,11 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     private Timer refreshTimer; // Timer para atualizar a tela
     private Timer pedidosTimer; // Timer para pedidos online
     private Timer logoffTimer; // Timer para logoff após fechar caixa
+    private Timer statusConexaoTimer; // Timer leve para monitorar Internet e Sincronia no rodapé
+    private JLabel lblStatusInternet;
+    private JLabel lblStatusSincronia;
+    private JPanel painelStatusConexao;
+    private volatile boolean internetOnline = true;
     private long lastUpdate = 0;
     private static final org.slf4j.Logger logger = LoggerFactory.getLogger(TelaPrincipal.class);
     private com.motelinteligente.telas.EncerraQuarto encerraQuarto;
@@ -940,41 +945,25 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                                                 javax.swing.GroupLayout.PREFERRED_SIZE))
                                 .addGap(18, 18, 18)
                                 .addGroup(painelSecundarioLayout
-                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                                        .addGroup(painelSecundarioLayout.createSequentialGroup()
-                                                .addGroup(painelSecundarioLayout
-                                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                                                        .addComponent(jLabel7)
-                                                        .addComponent(jLabel8))
-                                                .addGap(16, 16, 16)
-                                                .addGroup(painelSecundarioLayout
-                                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                                                        .addComponent(jLabel9)
-                                                        .addComponent(jLabel10)))
-                                        .addGroup(painelSecundarioLayout.createSequentialGroup()
-                                                .addGroup(painelSecundarioLayout
-                                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                                                        .addComponent(lblValorQuarto)
-                                                        .addComponent(jLabel11)
-                                                        .addComponent(jLabel12)
-                                                        .addComponent(lblHoraAdicional))
-                                                .addGroup(painelSecundarioLayout
-                                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                                        .addGroup(painelSecundarioLayout.createSequentialGroup()
-                                                                .addGap(16, 16, 16)
-                                                                .addGroup(painelSecundarioLayout.createParallelGroup(
-                                                                        javax.swing.GroupLayout.Alignment.BASELINE)
-                                                                        .addComponent(lblValorConsumo)
-                                                                        .addComponent(jLabel13)))
-                                                        .addGroup(painelSecundarioLayout.createSequentialGroup()
-                                                                .addPreferredGap(
-                                                                        javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                                                                .addComponent(txtPessoas,
-                                                                        javax.swing.GroupLayout.PREFERRED_SIZE,
-                                                                        javax.swing.GroupLayout.DEFAULT_SIZE,
-                                                                        javax.swing.GroupLayout.PREFERRED_SIZE)))
-                                                .addGap(2, 2, 2)))
+                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                                        .addComponent(jLabel7)
+                                        .addComponent(jLabel8)
+                                        .addComponent(lblValorQuarto)
+                                        .addComponent(jLabel11)
+                                        .addComponent(jLabel12)
+                                        .addComponent(lblHoraAdicional))
                                 .addGap(12, 12, 12)
+                                .addGroup(painelSecundarioLayout
+                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                                        .addComponent(jLabel9)
+                                        .addComponent(jLabel10)
+                                        .addComponent(lblValorConsumo)
+                                        .addComponent(jLabel13)
+                                        .addComponent(txtPessoas,
+                                                javax.swing.GroupLayout.PREFERRED_SIZE,
+                                                javax.swing.GroupLayout.DEFAULT_SIZE,
+                                                javax.swing.GroupLayout.PREFERRED_SIZE))
+                                .addGap(14, 14, 14)
                                 .addComponent(botaoEncerrar)
                                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                 .addComponent(botaoIniciar)
@@ -1402,8 +1391,8 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         // "background: linear-gradient(to bottom, #f8f9fa, #e9ecef)");
         painelBotton
                 .setBorder(javax.swing.BorderFactory.createMatteBorder(1, 0, 0, 0, new java.awt.Color(222, 226, 230)));
-        painelBotton.setMaximumSize(new java.awt.Dimension(3000, 100));
-        painelBotton.setMinimumSize(new java.awt.Dimension(100, 100));
+        painelBotton.setMaximumSize(new java.awt.Dimension(3000, 82));
+        painelBotton.setMinimumSize(new java.awt.Dimension(100, 74));
 
         labelHora.setFont(new java.awt.Font("Segoe UI", 1, 16)); // NOI18N
         labelHora.setForeground(new java.awt.Color(33, 37, 41)); // Bootstrap dark
@@ -1419,9 +1408,9 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         painelReservasProximas.putClientProperty("FlatLaf.style",
                 "arc: 10; " +
                         "border: 1,1,1,1,#dee2e6,1,10");
-        painelReservasProximas.setMaximumSize(new java.awt.Dimension(600, 90));
-        painelReservasProximas.setMinimumSize(new java.awt.Dimension(500, 76));
-        painelReservasProximas.setPreferredSize(new java.awt.Dimension(568, 60));
+        painelReservasProximas.setMaximumSize(new java.awt.Dimension(760, 62));
+        painelReservasProximas.setMinimumSize(new java.awt.Dimension(460, 52));
+        painelReservasProximas.setPreferredSize(new java.awt.Dimension(620, 54));
 
         labelReservas.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
         labelReservas.setForeground(new java.awt.Color(73, 80, 87)); // Bootstrap secondary
@@ -1432,51 +1421,57 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         painelReservasProximasLayout.setHorizontalGroup(
                 painelReservasProximasLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                         .addGroup(painelReservasProximasLayout.createSequentialGroup()
-                                .addContainerGap()
-                                .addComponent(labelReservas, javax.swing.GroupLayout.PREFERRED_SIZE, 554,
-                                        javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addContainerGap()));
+                                .addGap(14, 14, 14)
+                                .addComponent(labelReservas, javax.swing.GroupLayout.DEFAULT_SIZE, 592,
+                                        Short.MAX_VALUE)
+                                .addGap(14, 14, 14)));
         painelReservasProximasLayout.setVerticalGroup(
                 painelReservasProximasLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                         .addGroup(painelReservasProximasLayout.createSequentialGroup()
-                                .addContainerGap()
+                                .addGap(6, 6, 6)
                                 .addComponent(labelReservas, javax.swing.GroupLayout.DEFAULT_SIZE,
                                         javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                .addContainerGap()));
+                                .addGap(6, 6, 6)));
+
+        painelStatusConexao = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        painelStatusConexao.setOpaque(false);
+        lblStatusInternet = criarBadgeStatusRodape("Internet: Verificando...", new Color(241, 245, 249), new Color(203, 213, 225), new Color(71, 85, 105));
+        lblStatusSincronia = criarBadgeStatusRodape("Sincronia: OK", new Color(240, 253, 244), new Color(187, 247, 208), new Color(22, 101, 52));
+        painelStatusConexao.add(lblStatusInternet);
+        painelStatusConexao.add(lblStatusSincronia);
 
         javax.swing.GroupLayout painelBottonLayout = new javax.swing.GroupLayout(painelBotton);
         painelBotton.setLayout(painelBottonLayout);
         painelBottonLayout.setHorizontalGroup(
                 painelBottonLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, painelBottonLayout.createSequentialGroup()
-                                .addGap(185, 185, 185)
+                        .addGroup(painelBottonLayout.createSequentialGroup()
+                                .addGap(18, 18, 18)
                                 .addComponent(painelReservasProximas, javax.swing.GroupLayout.PREFERRED_SIZE,
                                         javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 242,
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 40,
                                         Short.MAX_VALUE)
-                                .addComponent(lblAlarmeAtivo, javax.swing.GroupLayout.PREFERRED_SIZE, 51,
+                                .addComponent(lblAlarmeAtivo, javax.swing.GroupLayout.PREFERRED_SIZE, 44,
                                         javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addGap(18, 18, 18)
+                                .addGap(8, 8, 8)
+                                .addComponent(painelStatusConexao, javax.swing.GroupLayout.PREFERRED_SIZE,
+                                        javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                                 .addComponent(labelData)
-                                .addGap(18, 18, 18)
                                 .addComponent(labelHora)
-                                .addGap(236, 236, 236)));
+                                .addGap(18, 18, 18)));
         painelBottonLayout.setVerticalGroup(
                 painelBottonLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, painelBottonLayout.createSequentialGroup()
-                                .addContainerGap(61, Short.MAX_VALUE)
+                        .addGroup(painelBottonLayout.createSequentialGroup()
+                                .addGap(10, 10, 10)
                                 .addGroup(painelBottonLayout
-                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.CENTER)
+                                        .addComponent(painelReservasProximas, javax.swing.GroupLayout.PREFERRED_SIZE,
+                                                54, javax.swing.GroupLayout.PREFERRED_SIZE)
                                         .addComponent(lblAlarmeAtivo)
-                                        .addGroup(painelBottonLayout.createSequentialGroup()
-                                                .addGap(8, 8, 8)
-                                                .addGroup(painelBottonLayout
-                                                        .createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                                                        .addComponent(labelData)
-                                                        .addComponent(labelHora))))
-                                .addGap(20, 20, 20))
-                        .addComponent(painelReservasProximas, javax.swing.GroupLayout.Alignment.TRAILING,
-                                javax.swing.GroupLayout.DEFAULT_SIZE, 113, Short.MAX_VALUE));
+                                        .addComponent(painelStatusConexao, javax.swing.GroupLayout.PREFERRED_SIZE,
+                                                javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                        .addComponent(labelData)
+                                        .addComponent(labelHora))
+                                .addGap(10, 10, 10)));
 
         btCadastros.setIcon(new javax.swing.ImageIcon(getClass().getResource("/imagens/cadastro.png"))); // NOI18N
         btCadastros.setText("Geral    |");
@@ -1956,6 +1951,8 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
             verificarMensalidade();
         }, 0, 3, TimeUnit.HOURS);
 
+        iniciarMonitorStatusRodape();
+
         // verificarPopupFiscal();
     }
 
@@ -2144,8 +2141,8 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
 
         lblEntrada.setFont(new Font("Segoe UI", Font.BOLD, 17));
 
-        Font lblMetricFont = new Font("Segoe UI", Font.BOLD, 13);
-        Font valMetricFont = new Font("Segoe UI", Font.BOLD, 15);
+        Font lblMetricFont = new Font("Segoe UI", Font.BOLD, 14);
+        Font valMetricFont = new Font("Segoe UI", Font.BOLD, 14);
         jLabel7.setFont(lblMetricFont);
         jLabel8.setFont(lblMetricFont);
         jLabel9.setFont(lblMetricFont);
@@ -2265,21 +2262,168 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         labelReservas.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         labelReservas.setForeground(slate700);
 
-        labelData.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        labelData.setForeground(slate700);
-        labelData.setOpaque(true);
-        labelData.setBackground(new Color(241, 245, 249));
-        labelData.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(borderSubtle, 1),
-                BorderFactory.createEmptyBorder(5, 12, 5, 12)));
+        // Ocultar data e hora no rodapé por enquanto (espaço reservado para indicadores úteis)
+        labelData.setVisible(false);
+        labelHora.setVisible(false);
 
-        labelHora.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        labelHora.setForeground(Color.WHITE);
-        labelHora.setOpaque(true);
-        labelHora.setBackground(slate900);
-        labelHora.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(slate900, 1),
-                BorderFactory.createEmptyBorder(5, 14, 5, 14)));
+        if (lblStatusInternet != null) {
+            lblStatusInternet.setCursor(handCursor);
+            lblStatusInternet.setToolTipText("Clique para testar a conexão com a internet agora");
+            lblStatusInternet.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    new Thread(() -> {
+                        internetOnline = verificarConexaoInternet();
+                        SwingUtilities.invokeLater(() -> atualizarBadgesStatusRodape());
+                    }, "CheckInternetManual").start();
+                }
+            });
+        }
+        if (lblStatusSincronia != null) {
+            lblStatusSincronia.setCursor(handCursor);
+            lblStatusSincronia.setToolTipText("Clique para forçar a sincronização com a nuvem agora");
+            lblStatusSincronia.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    CheckSincronia sync = CheckSincronia.getInstance();
+                    if (sync != null) {
+                        sync.solicitarSincroniaImediata();
+                        SwingUtilities.invokeLater(() -> atualizarBadgeVisual(
+                                lblStatusSincronia,
+                                "●  Sincronizando...",
+                                new Color(239, 246, 255),
+                                new Color(191, 219, 254),
+                                new Color(30, 64, 175)));
+                    }
+                }
+            });
+        }
+    }
+
+    private JLabel criarBadgeStatusRodape(String texto, Color bg, Color border, Color fg) {
+        JLabel lbl = new JLabel(texto);
+        lbl.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        lbl.setOpaque(true);
+        atualizarBadgeVisual(lbl, texto, bg, border, fg);
+        return lbl;
+    }
+
+    private void atualizarBadgeVisual(JLabel lbl, String texto, Color bg, Color border, Color fg) {
+        if (lbl == null) {
+            return;
+        }
+        lbl.setText(texto);
+        lbl.setBackground(bg);
+        lbl.setForeground(fg);
+        lbl.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(border, 1),
+                BorderFactory.createEmptyBorder(7, 13, 7, 13)));
+    }
+
+    private void iniciarMonitorStatusRodape() {
+        if (statusConexaoTimer != null) {
+            statusConexaoTimer.cancel();
+        }
+        statusConexaoTimer = new Timer("StatusConexaoMonitor", true);
+        final int[] tick = {0};
+        statusConexaoTimer.scheduleAtFixedRate(new TimerTask() {
+            @Override
+            public void run() {
+                try {
+                    // Verifica internet a cada 15s (a cada 5 ticks de 3s) e logo no primeiro tick
+                    if (tick[0] % 5 == 0) {
+                        internetOnline = verificarConexaoInternet();
+                    }
+                    tick[0]++;
+                    SwingUtilities.invokeLater(() -> atualizarBadgesStatusRodape());
+                } catch (Exception ex) {
+                    logger.debug("Erro no monitor de status do rodapé: {}", ex.getMessage());
+                }
+            }
+        }, 500, 3000);
+    }
+
+    private boolean verificarConexaoInternet() {
+        String[] hosts = {"1.1.1.1", "8.8.8.8"};
+        for (String host : hosts) {
+            try (java.net.Socket socket = new java.net.Socket()) {
+                socket.connect(new java.net.InetSocketAddress(host, 53), 2000);
+                return true;
+            } catch (Exception ignored) {
+            }
+        }
+        return false;
+    }
+
+    private void atualizarBadgesStatusRodape() {
+        // 1. Badge de Internet
+        if (internetOnline) {
+            atualizarBadgeVisual(
+                    lblStatusInternet,
+                    "●  Internet Online",
+                    new Color(240, 253, 244),
+                    new Color(187, 247, 208),
+                    new Color(22, 101, 52));
+            lblStatusInternet.setToolTipText("Conexão com a internet ativa (clique para testar novamente)");
+        } else {
+            atualizarBadgeVisual(
+                    lblStatusInternet,
+                    "●  Sem Internet",
+                    new Color(254, 242, 242),
+                    new Color(254, 202, 202),
+                    new Color(153, 27, 27));
+            lblStatusInternet.setToolTipText("Sem acesso à internet — dados salvos localmente até a conexão voltar");
+        }
+
+        // 2. Badge de Sincronia com a Nuvem
+        boolean sincronizando = CheckSincronia.isSincronizandoAgora();
+        int pendentes = CheckSincronia.getPendentesSincronia();
+        boolean syncOk = CheckSincronia.isUltimaSincroniaOk();
+        long ultimaTs = CheckSincronia.getUltimaSincroniaTimestamp();
+        String ultimoErro = CheckSincronia.getUltimoErroSincronia();
+
+        String horaSync = ultimaTs > 0
+                ? new SimpleDateFormat("HH:mm").format(new Date(ultimaTs))
+                : null;
+
+        if (sincronizando) {
+            atualizarBadgeVisual(
+                    lblStatusSincronia,
+                    "●  Sincronizando...",
+                    new Color(239, 246, 255),
+                    new Color(191, 219, 254),
+                    new Color(30, 64, 175));
+            lblStatusSincronia.setToolTipText("Enviando atualizações para a nuvem...");
+        } else if (!internetOnline || !syncOk) {
+            String txt = pendentes > 0
+                    ? "●  Sincronia Offline (" + pendentes + ")"
+                    : "●  Sincronia Offline";
+            atualizarBadgeVisual(
+                    lblStatusSincronia,
+                    txt,
+                    new Color(254, 242, 242),
+                    new Color(254, 202, 202),
+                    new Color(153, 27, 27));
+            String detalhe = (ultimoErro != null && !ultimoErro.isEmpty()) ? ultimoErro : "Sem conexão com o servidor remoto";
+            lblStatusSincronia.setToolTipText(detalhe + " — clique para tentar sincronizar agora");
+        } else if (pendentes > 0) {
+            atualizarBadgeVisual(
+                    lblStatusSincronia,
+                    "●  Sincronia: " + pendentes + " pendente(s)",
+                    new Color(255, 251, 235),
+                    new Color(253, 230, 138),
+                    new Color(146, 64, 14));
+            lblStatusSincronia.setToolTipText("Aguardando envio para a nuvem — clique para sincronizar agora");
+        } else {
+            String txt = (horaSync != null) ? "●  Sincronizado (" + horaSync + ")" : "●  Sincronia OK";
+            atualizarBadgeVisual(
+                    lblStatusSincronia,
+                    txt,
+                    new Color(240, 253, 244),
+                    new Color(187, 247, 208),
+                    new Color(22, 101, 52));
+            lblStatusSincronia.setToolTipText("Banco local sincronizado com a nuvem — clique para sincronizar agora");
+        }
     }
 
     private void aplicarContrastePainelSecundario(Color bg) {
@@ -2456,6 +2600,9 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         }
         if (logoffTimer != null) {
             try { logoffTimer.cancel(); } catch (Exception e) { logger.error("Erro ao cancelar logoffTimer", e); }
+        }
+        if (statusConexaoTimer != null) {
+            try { statusConexaoTimer.cancel(); } catch (Exception e) { logger.error("Erro ao cancelar statusConexaoTimer", e); }
         }
         this.dispose();
         new TelaLogin().setVisible(true);

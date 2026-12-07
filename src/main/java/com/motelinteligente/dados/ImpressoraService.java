@@ -274,7 +274,7 @@ public class ImpressoraService {
                      "  FROM vendas_avulsas va " +
                      "  INNER JOIN produtos p ON va.idproduto = p.idproduto " +
                      "  WHERE va.idcaixa = ? " +
-                     ") as combined GROUP BY descricao, valorunidade";
+                     ") as combined GROUP BY descricao, valorunidade ORDER BY descricao";
 
         float totalGeral = 0;
 

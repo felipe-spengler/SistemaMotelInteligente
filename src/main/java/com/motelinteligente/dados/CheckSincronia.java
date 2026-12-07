@@ -22,6 +22,33 @@ public class CheckSincronia extends TimerTask {
 
     private final AtomicBoolean executando = new AtomicBoolean(false);
 
+    // Estado em tempo real para exibição no rodapé da TelaPrincipal
+    private static volatile int pendentesSincronia = 0;
+    private static volatile boolean sincronizandoAgora = false;
+    private static volatile boolean ultimaSincroniaOk = true;
+    private static volatile long ultimaSincroniaTimestamp = 0L;
+    private static volatile String ultimoErroSincronia = null;
+
+    public static int getPendentesSincronia() {
+        return pendentesSincronia;
+    }
+
+    public static boolean isSincronizandoAgora() {
+        return sincronizandoAgora;
+    }
+
+    public static boolean isUltimaSincroniaOk() {
+        return ultimaSincroniaOk;
+    }
+
+    public static long getUltimaSincroniaTimestamp() {
+        return ultimaSincroniaTimestamp;
+    }
+
+    public static String getUltimoErroSincronia() {
+        return ultimoErroSincronia;
+    }
+
     private CheckSincronia() {
     }
 
@@ -62,30 +89,37 @@ public class CheckSincronia extends TimerTask {
         }
 
         try {
-            if (temRegistrosParaSincronizar()) {
-                //logger.info("Iniciando sincronização de registros...");
+            int qtdPendentes = contarRegistrosParaSincronizar();
+            pendentesSincronia = qtdPendentes;
+            if (qtdPendentes > 0) {
+                sincronizandoAgora = true;
                 checkDatabaseSync();
-                //logger.info("Sincronização concluída.");
+                pendentesSincronia = contarRegistrosParaSincronizar();
+            } else if (ultimaSincroniaTimestamp == 0L) {
+                ultimaSincroniaOk = true;
             }
         } catch (Exception ex) {
+            ultimaSincroniaOk = false;
+            ultimoErroSincronia = ex.getMessage();
             logger.error("Erro durante execução de CheckSincronia", ex);
         } finally {
+            sincronizandoAgora = false;
             executando.set(false);
         }
     }
 
-    private boolean temRegistrosParaSincronizar() {
+    private int contarRegistrosParaSincronizar() {
         String query = "SELECT COUNT(*) FROM log_sincronizacao";
 
         try (
                 Connection conn = new fazconexao().conectar();
                 PreparedStatement stmt = conn.prepareStatement(query);
                 ResultSet rs = stmt.executeQuery()) {
-            return rs.next() && rs.getInt(1) > 0;
+            return rs.next() ? rs.getInt(1) : 0;
         } catch (SQLException e) {
             logger.error("Erro ao verificar registros para sincronizar", e);
         }
-        return false;
+        return pendentesSincronia;
     }
 
     private void checkDatabaseSync() throws UnsupportedEncodingException, IOException {
@@ -102,6 +136,8 @@ public class CheckSincronia extends TimerTask {
                 Connection localConn = new fazconexao().conectar();
                 Connection remoteConn = ConexaoRemota.getConnection()) {
             if (remoteConn == null) {
+                ultimaSincroniaOk = false;
+                ultimoErroSincronia = "Banco remoto indisponível";
                 logger.error("Não foi possível conectar no banco remoto.");
                 return;
             }
@@ -125,13 +161,23 @@ public class CheckSincronia extends TimerTask {
                 }
             }
 
-            if (!ok)
+            ultimaSincroniaOk = ok;
+            if (ok) {
+                ultimaSincroniaTimestamp = System.currentTimeMillis();
+                ultimoErroSincronia = null;
+            } else {
+                ultimoErroSincronia = "Algumas tabelas falharam na sincronização";
                 logger.warn("Nem todas tabelas foram sincronizadas corretamente.");
+            }
 
         } catch (SQLException e) {
+            ultimaSincroniaOk = false;
+            ultimoErroSincronia = "Falha de conexão com o banco remoto";
             // Log simplificado para falhas de conexão, evitando poluição excessiva dos logs
             logger.warn("Falha na sincronização (banco remoto indisponível?): " + e.getMessage());
         } catch (Exception e) {
+            ultimaSincroniaOk = false;
+            ultimoErroSincronia = e.getMessage();
             logger.error("Erro inesperado ao sincronizar", e);
         }
     }

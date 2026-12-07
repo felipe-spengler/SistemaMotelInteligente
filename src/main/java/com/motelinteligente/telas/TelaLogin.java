@@ -11,6 +11,7 @@ import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -21,10 +22,14 @@ import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
-import java.awt.geom.RoundRectangle2D;
+import java.awt.Window;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
@@ -48,6 +53,8 @@ import javax.swing.UIManager;
 public class TelaLogin extends javax.swing.JFrame {
 
     private static final Logger logger = LoggerFactory.getLogger(TelaLogin.class);
+    private static volatile boolean iconeGlobalRegistrado = false;
+    private static List<Image> iconesOficiais = Collections.emptyList();
 
     public String cargo = null;
     private String texto_login;
@@ -85,6 +92,67 @@ public class TelaLogin extends javax.swing.JFrame {
         } catch (Exception ex) {
             logger.warn("Não foi possível configurar propriedades globais do FlatLaf", ex);
         }
+
+        registrarIconeGlobalJanelas();
+    }
+
+    /**
+     * Garante que TODAS as janelas (JFrame e JDialog) abertas pelo sistema
+     * recebam automaticamente o ícone oficial do Motel Inteligente (em múltiplas
+     * resoluções para barra de título, barra de tarefas e Alt+Tab), eliminando o
+     * ícone padrão do Java.
+     */
+    public static synchronized void registrarIconeGlobalJanelas() {
+        if (iconeGlobalRegistrado) {
+            return;
+        }
+        iconesOficiais = carregarIconesMultiresolucao("/imagens/iconeMotel.png");
+        if (!iconesOficiais.isEmpty()) {
+            Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
+                if (event instanceof WindowEvent we) {
+                    int id = we.getID();
+                    if (id == WindowEvent.WINDOW_OPENED || id == WindowEvent.WINDOW_ACTIVATED) {
+                        Window w = we.getWindow();
+                        if (w != null && (w.getIconImages() == null || w.getIconImages().isEmpty())) {
+                            w.setIconImages(iconesOficiais);
+                        }
+                    }
+                }
+            }, AWTEvent.WINDOW_EVENT_MASK);
+        }
+        iconeGlobalRegistrado = true;
+    }
+
+    private static List<Image> carregarIconesMultiresolucao(String resourcePath) {
+        List<Image> lista = new ArrayList<>();
+        try {
+            URL url = TelaLogin.class.getResource(resourcePath);
+            if (url == null) {
+                return lista;
+            }
+            BufferedImage original = ImageIO.read(url);
+            if (original == null) {
+                return lista;
+            }
+            int[] tamanhos = {16, 24, 32, 48, 64, 128};
+            for (int size : tamanhos) {
+                lista.add(redimensionarBicubico(original, size, size));
+            }
+        } catch (Exception e) {
+            logger.warn("Falha ao carregar ícones multiresolução de {}", resourcePath, e);
+        }
+        return lista;
+    }
+
+    private static BufferedImage redimensionarBicubico(BufferedImage original, int width, int height) {
+        BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = scaled.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.drawImage(original, 0, 0, width, height, null);
+        g2.dispose();
+        return scaled;
     }
 
     private ImageIcon carregarLogoRedimensionada(String resourcePath, int width, int height) {
@@ -97,14 +165,7 @@ public class TelaLogin extends javax.swing.JFrame {
             if (original == null) {
                 return new ImageIcon(url);
             }
-            BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g2 = scaled.createGraphics();
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.drawImage(original, 0, 0, width, height, null);
-            g2.dispose();
-            return new ImageIcon(scaled);
+            return new ImageIcon(redimensionarBicubico(original, width, height));
         } catch (Exception e) {
             logger.warn("Falha ao redimensionar logo {}", resourcePath, e);
             try {
@@ -122,101 +183,60 @@ public class TelaLogin extends javax.swing.JFrame {
         setTitle("Motel Inteligente - Acesso ao Sistema");
         setResizable(false);
 
-        // Fundo externo com gradiente Slate escuro elegante
-        JPanel fundoGradiente = new JPanel() {
+        // Painel principal limpo (branco puro, sem borda escura externa) com faixa vermelha fina no topo
+        jPanel1 = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 int w = getWidth();
-                int h = getHeight();
-                GradientPaint gp = new GradientPaint(
-                        0, 0, new Color(15, 23, 42),      // Slate-900
-                        w, h, new Color(30, 41, 59));     // Slate-800
-                g2.setPaint(gp);
-                g2.fillRect(0, 0, w, h);
 
-                // Detalhe geométrico sutil no topo para profundidade
-                g2.setColor(new Color(220, 38, 38, 22));
-                g2.fillOval(-80, -100, 280, 280);
-                g2.setColor(new Color(255, 255, 255, 8));
-                g2.fillOval(w - 180, h - 180, 280, 280);
-                g2.dispose();
-            }
-        };
-        fundoGradiente.setLayout(new MigLayout("fill, insets 28 28 18 28", "[center]", "[grow, center][]"));
-
-        // Card central branco com cantos arredondados e barra vermelha da marca no topo
-        jPanel1 = new JPanel() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                int w = getWidth();
-                int h = getHeight();
-                int arc = 20;
-
-                // Sombra suave sob o card
-                g2.setColor(new Color(0, 0, 0, 55));
-                g2.fillRoundRect(3, 5, w - 6, h - 6, arc, arc);
-
-                // Corpo branco do card
-                RoundRectangle2D cardShape = new RoundRectangle2D.Float(0, 0, w - 4, h - 6, arc, arc);
-                g2.setClip(cardShape);
-                g2.setColor(Color.WHITE);
-                g2.fill(cardShape);
-
-                // Faixa superior crimson (identidade visual Motel Inteligente)
+                // Faixa superior vermelha da marca (4px rente ao topo)
                 GradientPaint barPaint = new GradientPaint(
                         0, 0, new Color(220, 38, 38),
                         w, 0, new Color(185, 28, 28));
                 g2.setPaint(barPaint);
-                g2.fillRect(0, 0, w, 5);
-
-                g2.setClip(null);
-                g2.setColor(new Color(226, 232, 240));
-                g2.draw(cardShape);
+                g2.fillRect(0, 0, w, 4);
                 g2.dispose();
             }
         };
-        jPanel1.setOpaque(false);
+        jPanel1.setBackground(Color.WHITE);
         jPanel1.setLayout(new MigLayout(
-                "fillx, insets 30 34 28 34",
+                "fillx, insets 34 44 22 44",
                 "[grow, fill]",
-                "[]10[]2[]22[]6[]14[]6[]24[]"
+                "[]14[]4[]26[]8[]16[]8[]28[]push[]"
         ));
 
-        // Logo oficial centralizada em container elegante
+        // Logo oficial centralizada e maior
         jLabel1 = new JLabel();
         jLabel1.setHorizontalAlignment(SwingConstants.CENTER);
         jLabel1.setVerticalAlignment(SwingConstants.CENTER);
-        ImageIcon logoIcon = carregarLogoRedimensionada("/imagens/iconeMotel.png", 92, 92);
+        ImageIcon logoIcon = carregarLogoRedimensionada("/imagens/iconeMotel.png", 116, 116);
         if (logoIcon != null) {
             jLabel1.setIcon(logoIcon);
         }
         jPanel1.add(jLabel1, "alignx center, wrap");
 
-        // Título e subtítulo centralizados
+        // Título e subtítulo centralizados com tipografia ampla e nítida
         JLabel lblTitulo = new JLabel("Motel Inteligente", SwingConstants.CENTER);
-        lblTitulo.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        lblTitulo.setFont(new Font("Segoe UI", Font.BOLD, 27));
         lblTitulo.setForeground(new Color(15, 23, 42));
         jPanel1.add(lblTitulo, "alignx center, wrap");
 
         JLabel lblSubtitulo = new JLabel("Entre com suas credenciais para continuar", SwingConstants.CENTER);
-        lblSubtitulo.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        lblSubtitulo.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         lblSubtitulo.setForeground(new Color(100, 116, 139));
         jPanel1.add(lblSubtitulo, "alignx center, wrap");
 
         // Campo Usuário
         jLabel2 = new JLabel("Usuário");
-        jLabel2.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        jLabel2.setFont(new Font("Segoe UI", Font.BOLD, 14));
         jLabel2.setForeground(new Color(51, 65, 85));
         jPanel1.add(jLabel2, "wrap");
 
         txt_login = new JTextField();
-        txt_login.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        txt_login.setFont(new Font("Segoe UI", Font.PLAIN, 16));
         txt_login.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Digite seu usuário");
         txt_login.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
         txt_login.putClientProperty(FlatClientProperties.STYLE,
@@ -226,18 +246,18 @@ public class TelaLogin extends javax.swing.JFrame {
                 "focusedBorderColor: #DC2626; " +
                 "focusWidth: 2; " +
                 "innerFocusWidth: 0; " +
-                "margin: 6,12,6,12");
-        txt_login.setPreferredSize(new Dimension(0, 42));
-        jPanel1.add(txt_login, "growx, h 42!, wrap");
+                "margin: 8,14,8,14");
+        txt_login.setPreferredSize(new Dimension(0, 50));
+        jPanel1.add(txt_login, "growx, h 50!, wrap");
 
         // Campo Senha
         jLabel3 = new JLabel("Senha");
-        jLabel3.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        jLabel3.setFont(new Font("Segoe UI", Font.BOLD, 14));
         jLabel3.setForeground(new Color(51, 65, 85));
         jPanel1.add(jLabel3, "wrap");
 
         txt_senha = new JPasswordField();
-        txt_senha.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        txt_senha.setFont(new Font("Segoe UI", Font.PLAIN, 16));
         txt_senha.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Digite sua senha");
         txt_senha.putClientProperty(FlatClientProperties.STYLE,
                 "arc: 10; " +
@@ -247,16 +267,16 @@ public class TelaLogin extends javax.swing.JFrame {
                 "focusWidth: 2; " +
                 "innerFocusWidth: 0; " +
                 "showRevealButton: true; " +
-                "margin: 6,12,6,12");
-        txt_senha.setPreferredSize(new Dimension(0, 42));
-        jPanel1.add(txt_senha, "growx, h 42!, wrap");
+                "margin: 8,14,8,14");
+        txt_senha.setPreferredSize(new Dimension(0, 50));
+        jPanel1.add(txt_senha, "growx, h 50!, wrap");
 
-        // Painel de botões (Sair à esquerda, Entrar principal à direita)
-        JPanel painelBotoes = new JPanel(new MigLayout("fillx, insets 0", "[36%, fill]10[64%, fill]", "[]"));
+        // Painel de botões maiores e confortáveis
+        JPanel painelBotoes = new JPanel(new MigLayout("fillx, insets 0", "[35%, fill]12[65%, fill]", "[]"));
         painelBotoes.setOpaque(false);
 
         bt_sair = new JButton("Sair");
-        bt_sair.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        bt_sair.setFont(new Font("Segoe UI", Font.BOLD, 15));
         bt_sair.setCursor(new Cursor(Cursor.HAND_CURSOR));
         bt_sair.putClientProperty(FlatClientProperties.STYLE,
                 "arc: 10; " +
@@ -270,7 +290,7 @@ public class TelaLogin extends javax.swing.JFrame {
         bt_sair.addActionListener(this::bt_sairActionPerformed);
 
         bt_entrar = new JButton("Entrar");
-        bt_entrar.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        bt_entrar.setFont(new Font("Segoe UI", Font.BOLD, 16));
         bt_entrar.setCursor(new Cursor(Cursor.HAND_CURSOR));
         bt_entrar.putClientProperty(FlatClientProperties.STYLE,
                 "arc: 10; " +
@@ -287,27 +307,29 @@ public class TelaLogin extends javax.swing.JFrame {
                 "focusWidth: 0");
         bt_entrar.addActionListener(this::bt_entrarActionPerformed);
 
-        painelBotoes.add(bt_sair, "h 44!");
-        painelBotoes.add(bt_entrar, "h 44!");
-        jPanel1.add(painelBotoes, "growx");
-
-        fundoGradiente.add(jPanel1, "w 376!, wrap");
+        painelBotoes.add(bt_sair, "h 50!");
+        painelBotoes.add(bt_entrar, "h 50!");
+        jPanel1.add(painelBotoes, "growx, wrap");
 
         // Rodapé discreto
         JLabel lblRodape = new JLabel("Motel Inteligente  •  Sistema de Gestão", SwingConstants.CENTER);
-        lblRodape.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        lblRodape.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         lblRodape.setForeground(new Color(148, 163, 184));
-        lblRodape.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-        fundoGradiente.add(lblRodape, "alignx center");
+        lblRodape.setBorder(BorderFactory.createEmptyBorder(14, 0, 0, 0));
+        jPanel1.add(lblRodape, "alignx center");
 
-        setContentPane(fundoGradiente);
-        setSize(446, 540);
+        setContentPane(jPanel1);
+        setSize(490, 595);
         setLocationRelativeTo(null);
     }
 
     public void insereIcone(JFrame frame) {
         try {
-            frame.setIconImage(Toolkit.getDefaultToolkit().getImage(getClass().getResource("/imagens/iconeMotel.png")));
+            if (!iconesOficiais.isEmpty()) {
+                frame.setIconImages(iconesOficiais);
+            } else {
+                frame.setIconImage(Toolkit.getDefaultToolkit().getImage(getClass().getResource("/imagens/iconeMotel.png")));
+            }
             txt_login.grabFocus();
         } catch (Exception e) {
             logger.warn("Não foi possível definir ícone na janela de login", e);

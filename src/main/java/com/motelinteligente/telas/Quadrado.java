@@ -267,7 +267,7 @@ public class Quadrado extends javax.swing.JPanel {
         gbc.anchor = GridBagConstraints.CENTER;
 
         gbc.gridy = 0;
-        gbc.insets = new Insets(0, 0, 4, 0);
+        gbc.insets = new Insets(6, 0, 4, 0);
         p2.add(lblPortaoManual, gbc);
 
         gbc.gridy = 1;
