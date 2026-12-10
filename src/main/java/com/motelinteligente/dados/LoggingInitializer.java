@@ -67,6 +67,9 @@ public class LoggingInitializer {
             return;
         }
 
+        // Remove qualquer session.tmp legado ou sessão criptografada expirada (> 2 min)
+        SessaoSegura.limparSessoesExpiradasOuLegadas();
+
         Logger logger = LoggerFactory.getLogger(LoggingInitializer.class);
         Instant limiteLogs = Instant.now().minus(DIAS_RETENCAO_LOGS, ChronoUnit.DAYS);
         Instant limiteUpdater = Instant.now().minus(10, ChronoUnit.MINUTES);

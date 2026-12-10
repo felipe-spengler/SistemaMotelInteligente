@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Gerente • Motel Inteligente</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+    <div class="brand">
+        <div class="brand-badge">MI</div>
+        <div>
+            <h1>Sistema Gerente</h1>
+            <small id="lblSubTopo">Conectando...</small>
+        </div>
+    </div>
+
+    <div class="top-actions">
+        <span class="gh-pill" id="lblVersaoGithub">GitHub: ...</span>
+        <button class="btn btn-warning" id="btnAttTodas" style="display:none;" onclick="fazerAttTodasDesatualizadas()">
+            ⚡ Fazer Att em Todas (<span id="cntDesat">0</span>)
+        </button>
+        <button class="btn btn-primary" id="btnRefresh" onclick="carregarDashboard(true)">↻ Atualizar</button>
+    </div>
+</header>
+
+<!-- Barra de Abas Dinâmica: Resumo + 1 Aba por Motel + Config -->
+<nav class="subbar">
+    <div class="subbar-inner" id="tabsBar">
+        <button class="nav-tab active" data-tab="resumo" onclick="trocarAba('resumo')">📊 Resumo</button>
+        <button class="nav-tab" data-tab="config" onclick="trocarAba('config')">⚙ Config</button>
+    </div>
+</nav>
+
+<main class="container">
+
+    <!-- ==================== ABA RESUMO (LIMPA E DIRETA) ==================== -->
+    <section id="pane-resumo" class="pane">
+        <div class="kpi-grid">
+            <div class="kpi-card" style="border-left-color: var(--green);">
+                <div class="kpi-label">Online Agora</div>
+                <div class="kpi-val" id="kpiOnline">0 / 0</div>
+                <div class="kpi-sub" id="kpiOnlineSub">Bancos conectados</div>
+            </div>
+            <div class="kpi-card" style="border-left-color: var(--blue);">
+                <div class="kpi-label">Versão Atualizada</div>
+                <div class="kpi-val" id="kpiAtualizadas">0 / 0</div>
+                <div class="kpi-sub" id="kpiAtualizadasSub">Alvo GitHub</div>
+            </div>
+            <div class="kpi-card" style="border-left-color: var(--cyan);">
+                <div class="kpi-label">Pagamentos em Dia</div>
+                <div class="kpi-val" id="kpiEmDia">0 / 0</div>
+                <div class="kpi-sub" id="kpiAtrasosSub">0 em atraso</div>
+            </div>
+            <div class="kpi-card" style="border-left-color: var(--amber);">
+                <div class="kpi-label">Receita Mensal (MRR)</div>
+                <div class="kpi-val" id="kpiMrr">R$ 0,00</div>
+                <div class="kpi-sub">Mensalidades pagantes</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <h3>Situação Geral das Unidades</h3>
+                <small style="color:var(--muted);">Clique em uma unidade para abrir a aba completa dela</small>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Unidade</th>
+                            <th class="text-center">Status</th>
+                            <th class="text-center">Versão</th>
+                            <th class="text-center">Último Backup</th>
+                            <th class="text-center">Mensalidade</th>
+                            <th class="text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyResumo">
+                        <tr><td colspan="6" class="text-center" style="padding:36px;color:var(--muted);">Consultando bancos remotos...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA DE CADA MOTEL (CONTEÚDO DEDICADO) ==================== -->
+    <section id="pane-unidade" class="pane hidden"></section>
+
+    <!-- ==================== ABA CONFIGURAÇÕES ==================== -->
+    <section id="pane-config" class="pane hidden">
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3>Unidades Monitoradas</h3>
+                    <small style="color:var(--muted);" id="lblOrigemProps">Lendo Documents/logs/application.properties...</small>
+                </div>
+                <button class="btn btn-success btn-sm" onclick="abrirModalUnidade()">+ Nova Unidade</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nome</th>
+                            <th>Filial (MQTT)</th>
+                            <th>Host / Banco</th>
+                            <th class="text-right">Mensalidade</th>
+                            <th class="text-center">Origem</th>
+                            <th class="text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyUnidadesConfig"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <h3>Configurações Globais (MQTT &amp; GitHub)</h3>
+                <button class="btn btn-primary btn-sm" onclick="salvarConfigGlobal()">Salvar Configurações</button>
+            </div>
+            <div class="form-grid">
+                <div class="field">
+                    <label>Broker MQTT (botão Fazer Att)</label>
+                    <input type="text" id="cfgMqttUrl" placeholder="mqtt://145.223.30.211:1883">
+                </div>
+                <div class="field">
+                    <label>Usuário MQTT (opcional)</label>
+                    <input type="text" id="cfgMqttUser">
+                </div>
+                <div class="field">
+                    <label>Senha MQTT (opcional)</label>
+                    <input type="password" id="cfgMqttPass">
+                </div>
+                <div class="field">
+                    <label>Repositório GitHub Releases</label>
+                    <input type="text" id="cfgGithubRepo" placeholder="felipe-spengler/SistemaMotelInteligente">
+                </div>
+                <div class="field">
+                    <label>URL Base Cobrança PIX</label>
+                    <input type="text" id="cfgSiteBaseUrl" placeholder="http://motelinteligente.com/api/mensalidade.php">
+                </div>
+            </div>
+        </div>
+    </section>
+
+</main>
+
+<!-- Modal Cadastro/Edição de Unidade -->
+<div class="modal-backdrop" id="modalUnidade">
+    <div class="modal-box" style="max-width:620px;">
+        <div class="modal-head">
+            <h3 id="modUniTitulo">Configurar Unidade</h3>
+            <button class="btn btn-sm" onclick="fecharModal('modalUnidade')">✕</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="uniId">
+            <div class="form-grid" style="padding:0;">
+                <div class="field">
+                    <label>Nome do Motel</label>
+                    <input type="text" id="uniNome" placeholder="Ex: Motel Toledo">
+                </div>
+                <div class="field">
+                    <label>Slug da Filial (tópico MQTT)</label>
+                    <input type="text" id="uniFilial" placeholder="Ex: toledo">
+                </div>
+                <div class="field">
+                    <label>Host MySQL Remoto</label>
+                    <input type="text" id="uniHost" placeholder="145.223.30.211">
+                </div>
+                <div class="field">
+                    <label>Porta</label>
+                    <input type="number" id="uniPort" value="3306">
+                </div>
+                <div class="field">
+                    <label>Banco de Dados</label>
+                    <input type="text" id="uniDatabase">
+                </div>
+                <div class="field">
+                    <label>Usuário MySQL</label>
+                    <input type="text" id="uniUser">
+                </div>
+                <div class="field">
+                    <label>Senha MySQL (vazio = manter atual)</label>
+                    <input type="password" id="uniPass" placeholder="••••••••">
+                </div>
+                <div class="field">
+                    <label>Valor Mensalidade (vazio/0 = puxar do banco)</label>
+                    <input type="number" step="0.01" id="uniValor" placeholder="Automático do banco">
+                </div>
+                <div class="field" style="grid-column: 1 / -1;">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#fff;">
+                        <input type="checkbox" id="uniIsenta" style="width:auto;">
+                        Unidade própria / isenta de cobrança (ex: Acreúna)
+                    </label>
+                </div>
+                <div class="field" style="grid-column: 1 / -1;">
+                    <label>Observações</label>
+                    <input type="text" id="uniObs" placeholder="Ex: Contato do dono, número de suítes...">
+                </div>
+            </div>
+            <div id="uniTesteMsg" style="margin-top:12px;font-size:0.82rem;"></div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="testarConexaoUnidade()">🔌 Testar Conexão</button>
+            <button class="btn btn-success" onclick="salvarUnidade()">Salvar Unidade</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast-zone" id="toastZone"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

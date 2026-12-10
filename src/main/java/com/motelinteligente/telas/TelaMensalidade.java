@@ -104,7 +104,7 @@ public class TelaMensalidade extends JFrame {
         btnPagar.setForeground(Color.WHITE);
         btnPagar.setFocusPainted(false);
         btnPagar.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
-        btnPagar.setBounds(20, 130, 200, 40);
+        btnPagar.setBounds(20, 130, 260, 40);
         btnPagar.setVisible(false);
         btnPagar.addActionListener(e -> abrirPagamento());
         card.add(btnPagar);
@@ -118,6 +118,11 @@ public class TelaMensalidade extends JFrame {
 
     private void verificarStatus() {
         new Thread(() -> {
+            // Sincroniza também o espelho local assinado (se acabou de pagar, já libera o sistema)
+            try {
+                com.motelinteligente.service.LicencaService.getInstance().verificarLicenca(true);
+            } catch (Exception ignored) {
+            }
             try (Connection conn = ConexaoRemota.getConnection()) {
                 String sql = "SELECT referente FROM mensalidade WHERE status = 'approved' ORDER BY referente DESC LIMIT 1";
                 try (PreparedStatement stmt = conn.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
@@ -133,16 +138,20 @@ public class TelaMensalidade extends JFrame {
                         if (finalUltimo != null && !finalUltimo.isBefore(hoje.withDayOfMonth(1))) {
                             lblStatus.setText("Status: PAGAMENTO EM DIA");
                             lblStatus.setForeground(new Color(74, 222, 128));
-                            lblReferente.setText("Última referência paga: " + finalUltimo.getMonthValue() + "/" + finalUltimo.getYear());
-                            btnPagar.setVisible(false);
+                            lblReferente.setText("Quitado até: " + String.format("%02d/%d", finalUltimo.getMonthValue(), finalUltimo.getYear()));
+                            btnPagar.setText("VER PRÓXIMAS / ADIANTAR");
+                            btnPagar.setBackground(new Color(22, 163, 74));
+                            btnPagar.setVisible(true);
                         } else {
                             lblStatus.setText("Status: PENDENTE / EM ABERTO");
                             lblStatus.setForeground(new Color(248, 113, 113));
                             if (finalUltimo != null) {
-                                lblReferente.setText("Última referência paga: " + finalUltimo.getMonthValue() + "/" + finalUltimo.getYear());
+                                lblReferente.setText("Última referência paga: " + String.format("%02d/%d", finalUltimo.getMonthValue(), finalUltimo.getYear()));
                             } else {
                                 lblReferente.setText("Nenhum pagamento registrado.");
                             }
+                            btnPagar.setText("IR PARA PAGAMENTO");
+                            btnPagar.setBackground(new Color(37, 99, 235));
                             btnPagar.setVisible(true);
                         }
                     });

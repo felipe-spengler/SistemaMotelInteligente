@@ -1,17 +1,12 @@
 package com.motelinteligente.service;
 
-import com.motelinteligente.dados.ConexaoRemota;
+import com.motelinteligente.telas.DialogLicenca;
 import com.motelinteligente.telas.NotificacaoMensalidade;
 import java.io.File;
 import java.io.FileInputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.time.LocalDate;
 import java.util.Properties;
-import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,50 +43,49 @@ public class MensalidadeService {
     }
 
     /**
-     * Verifica se há mensalidade em aberto ou próxima do vencimento e exibe notificação
+     * Verifica periodicamente (a cada 3h) a licença/mensalidade (online + espelho local assinado):
+     * - Em dia: apenas atualiza o espelho local silenciosamente.
+     * - Próximo vencimento (dia 8..10) ou atraso leve (< 75 dias): exibe notificação discreta no canto.
+     * - Aviso crítico (75..89 dias de atraso — últimos 15 dias): exibe alerta vermelho destacado.
+     * - Bloqueado (>= 90 dias ou falha de integridade): ativa bloqueio de novas locações e exibe aviso.
      */
     public void verificarMensalidade() {
-        LocalDate hoje = LocalDate.now();
-        int diaDoMes = hoje.getDayOfMonth();
+        try {
+            LicencaService licencaService = LicencaService.getInstance();
+            LicencaService.StatusLicenca status = licencaService.verificarLicenca(true);
+            final String redirectUrl = licencaService.getUrlPagamento();
 
-        // Só exibe avisos se o dia do mês for maior que 7
-        if (diaDoMes <= 7) {
-            return;
-        }
-
-        String sistemaNome = getSistemaProperty();
-
-        try (Connection conn = ConexaoRemota.getConnection()) {
-            String sql = "SELECT referente FROM mensalidade WHERE status = 'approved' ORDER BY referente DESC LIMIT 1";
-            try (PreparedStatement stmt = conn.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
-
-                LocalDate ultimoPagamento = null;
-                if (rs.next()) {
-                    ultimoPagamento = rs.getDate("referente").toLocalDate();
-                }
-
-                // 1. Verifica se a última mensalidade paga é a deste mês (ou já adiantada)
-                if (ultimoPagamento != null && !ultimoPagamento.isBefore(hoje.withDayOfMonth(1))) {
+            switch (status.getEstado()) {
+                case EM_DIA:
                     return;
-                }
 
-                // URL de pagamento (mensalidade.php calcula juros/multas e reajuste automático)
-                final String redirectUrl = "http://motelinteligente.com/api/mensalidade.php?sistema=" + sistemaNome;
+                case PROXIMO_VENCIMENTO:
+                    SwingUtilities.invokeLater(() -> new NotificacaoMensalidade(
+                            "O vencimento da Mensalidade está próximo (dia 10).\nDeseja pagar agora?",
+                            redirectUrl));
+                    break;
 
-                String mensagem;
-                if (diaDoMes <= 10) {
-                    mensagem = "O vencimento da Mensalidade está próximo (dia 10).\nDeseja pagar agora?";
-                } else {
-                    mensagem = "Sua mensalidade está em atraso.\nPor favor, regularize o pagamento para evitar interrupções.\nDeseja pagar agora?";
-                }
+                case ATRASO_LEVE:
+                    SwingUtilities.invokeLater(() -> new NotificacaoMensalidade(
+                            "Sua mensalidade está em atraso.\nPor favor, regularize o pagamento para evitar interrupções.\nDeseja pagar agora?",
+                            redirectUrl));
+                    break;
 
-                // Exibe a notificação no canto da tela
-                SwingUtilities.invokeLater(() -> {
-                    new NotificacaoMensalidade(mensagem, redirectUrl);
-                });
+                case AVISO_CRITICO:
+                    SwingUtilities.invokeLater(() -> DialogLicenca.mostrarAvisoCritico(null, status));
+                    break;
+
+                case BLOQUEADO_ATRASO:
+                case BLOQUEADO_ADULTERADA:
+                case BLOQUEADO_RELOGIO:
+                case BLOQUEADO_SEM_VALIDACAO:
+                    if (licencaService.podeExibirPopupBloqueioAgora()) {
+                        SwingUtilities.invokeLater(() -> DialogLicenca.mostrarBloqueio(null, status, true));
+                    }
+                    break;
             }
         } catch (Exception e) {
-            logger.error("Erro ao verificar mensalidade: {}", e.getMessage(), e);
+            logger.error("Erro ao verificar mensalidade/licença: {}", e.getMessage(), e);
         }
     }
 }

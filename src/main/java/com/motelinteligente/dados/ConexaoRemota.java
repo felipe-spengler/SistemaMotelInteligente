@@ -98,12 +98,30 @@ public class ConexaoRemota {
                 "  KEY idx_auditoria_locacoes_idlocacao (idlocacao)" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;";
 
+        String sqlTelemetria = "CREATE TABLE IF NOT EXISTS sistema_telemetria (" +
+                "  id INT NOT NULL PRIMARY KEY," +
+                "  filial VARCHAR(100) NOT NULL," +
+                "  versao_app VARCHAR(40) DEFAULT NULL," +
+                "  ultima_atualizacao TIMESTAMP NULL DEFAULT NULL," +
+                "  ultimo_heartbeat TIMESTAMP NULL DEFAULT NULL," +
+                "  ultimo_backup TIMESTAMP NULL DEFAULT NULL," +
+                "  sincronia_ok TINYINT(1) DEFAULT 1," +
+                "  pendentes_sincronia INT DEFAULT 0," +
+                "  usuario_logado VARCHAR(100) DEFAULT NULL," +
+                "  maquina VARCHAR(120) DEFAULT NULL," +
+                "  sistema_operacional VARCHAR(120) DEFAULT NULL," +
+                "  java_versao VARCHAR(60) DEFAULT NULL," +
+                "  uptime_inicio TIMESTAMP NULL DEFAULT NULL," +
+                "  status_atualizacao VARCHAR(255) DEFAULT NULL" +
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;";
+
         try (Connection link = remoteDataSource.getConnection();
              java.sql.Statement stmt = link.createStatement()) {
             stmt.executeUpdate(sqlVendasAvulsas);
             stmt.executeUpdate(sqlDespesas);
             stmt.executeUpdate(sqlRetiradas);
             stmt.executeUpdate(sqlAuditoria);
+            stmt.executeUpdate(sqlTelemetria);
             //log.info("Tabelas no banco remoto inicializadas/verificadas com sucesso.");
         } catch (Exception e) {
             log.error("Erro ao inicializar tabelas no banco de dados remoto: " + e.getMessage(), e);

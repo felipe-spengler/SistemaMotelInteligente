@@ -256,6 +256,18 @@ public class fquartos {
             }
         }
 
+        // TRAVA DE LICENÇA (90+ dias de atraso ou falha de integridade): impede novas locações sem bloquear encerramentos
+        com.motelinteligente.service.LicencaService licenca = com.motelinteligente.service.LicencaService.getInstance();
+        if (licenca.isBloqueadoParaNovasLocacoes()) {
+            logger.warn("[LICENCA] Nova locação para o quarto {} bloqueada por licença suspensa. Origem: {}", num, chamador);
+            if (licenca.podeExibirPopupBloqueioAgora()) {
+                final com.motelinteligente.service.LicencaService.StatusLicenca st = licenca.getUltimoStatus();
+                javax.swing.SwingUtilities.invokeLater(() ->
+                        com.motelinteligente.telas.DialogLicenca.mostrarBloqueio(null, st, true));
+            }
+            return false;
+        }
+
         // PREVENÇÃO DE LOCAÇÃO DUPLICADA / FANTASMA
         int locacaoAtiva = getIdLocacao(num);
         if (locacaoAtiva > 0) {

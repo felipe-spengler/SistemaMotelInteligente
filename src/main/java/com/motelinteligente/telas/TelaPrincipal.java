@@ -1952,6 +1952,7 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         }, 0, 3, TimeUnit.HOURS);
 
         iniciarMonitorStatusRodape();
+        com.motelinteligente.service.TelemetriaService.getInstance().iniciar();
 
         // verificarPopupFiscal();
     }

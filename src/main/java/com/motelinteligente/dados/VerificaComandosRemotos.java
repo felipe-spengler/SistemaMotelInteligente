@@ -195,7 +195,26 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
     private void processarComando(String comando) {
         try {
             comando = comando.trim();
-            if (comando.startsWith("lancar_despesa ")) {
+            if (comando.equalsIgnoreCase("atualizar_sistema")) {
+                logger.info("[MQTT] Comando remoto recebido: atualizar_sistema");
+                TelaSistemaModerno.executarAtualizacaoRemotaSilenciosa();
+                return;
+            } else if (comando.equalsIgnoreCase("sincronizar_backup")) {
+                logger.info("[MQTT] Comando remoto recebido: sincronizar_backup");
+                CheckSincronia sync = CheckSincronia.getInstance();
+                if (sync != null) {
+                    sync.solicitarSincroniaImediata();
+                }
+                com.motelinteligente.service.TelemetriaService.getInstance().enviarHeartbeatAgora();
+                return;
+            } else if (comando.equalsIgnoreCase("revalidar_licenca")) {
+                logger.info("[MQTT] Comando remoto recebido: revalidar_licenca");
+                new Thread(() -> {
+                    com.motelinteligente.service.LicencaService.getInstance().verificarLicenca(true);
+                    com.motelinteligente.service.TelemetriaService.getInstance().enviarHeartbeatAgora();
+                }, "RevalidaLicencaMqtt").start();
+                return;
+            } else if (comando.startsWith("lancar_despesa ")) {
                 String jsonStr = comando.substring("lancar_despesa ".length());
                 org.json.JSONObject json = new org.json.JSONObject(jsonStr);
                 int idCaixa = json.optInt("idcaixa", 0);

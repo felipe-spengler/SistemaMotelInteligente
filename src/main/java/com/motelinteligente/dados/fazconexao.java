@@ -98,12 +98,22 @@ public class fazconexao {
                 "  KEY idx_auditoria_locacoes_idlocacao (idlocacao)" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;";
 
+        String sqlLicencaLocal = "CREATE TABLE IF NOT EXISTS licenca_local (" +
+                "  id INT NOT NULL PRIMARY KEY," +
+                "  filial VARCHAR(100) NOT NULL," +
+                "  referente_pago DATE DEFAULT NULL," +
+                "  ultimo_check_online TIMESTAMP NULL DEFAULT NULL," +
+                "  maior_data_vista DATE NOT NULL," +
+                "  assinatura VARCHAR(128) NOT NULL" +
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;";
+
         try (Connection link = dataSource.getConnection();
              java.sql.Statement stmt = link.createStatement()) {
             stmt.executeUpdate(sqlVendasAvulsas);
             stmt.executeUpdate(sqlDespesas);
             stmt.executeUpdate(sqlRetiradas);
             stmt.executeUpdate(sqlAuditoria);
+            stmt.executeUpdate(sqlLicencaLocal);
             configGlobal.verificarColunaPortaoManual(link);
 
             // Criar triggers para vendas_avulsas

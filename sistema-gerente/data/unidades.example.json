@@ -1,0 +1,28 @@
+[
+  {
+    "id": "toledo",
+    "nome": "Motel Toledo",
+    "filial": "toledo",
+    "host": "145.223.30.211",
+    "port": 3306,
+    "user": "usuario_db",
+    "password": "senha_db",
+    "database": "motel_toledo",
+    "valorMensalidade": 300,
+    "isenta": false,
+    "observacoes": "Unidade Toledo"
+  },
+  {
+    "id": "abelardo",
+    "nome": "Motel Abelardo",
+    "filial": "abelardo",
+    "host": "145.223.30.211",
+    "port": 3306,
+    "user": "usuario_db",
+    "password": "senha_db",
+    "database": "motel_abelardo",
+    "valorMensalidade": 350,
+    "isenta": false,
+    "observacoes": "Unidade Abelardo"
+  }
+]

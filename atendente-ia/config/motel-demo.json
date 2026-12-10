@@ -1,0 +1,110 @@
+{
+  "bloco1_identidade": {
+    "nome_motel": "Motel Inteligente Demo",
+    "nome_atendente": "Clara",
+    "ativo": true,
+    "horario_funcionamento": "24h",
+    "timeout_transbordo_segundos": 20,
+    "ramal_transbordo": "21",
+    "pulso_flash_ms": 300,
+    "mapeamento_ramais": {
+      "290": { "tipo": "portaria_entrada", "descricao": "Portaria de Entrada" },
+      "291": { "tipo": "portaria_saida", "descricao": "Portaria de Saída" },
+      "101": { "tipo": "suite", "numero_suite": 101, "descricao": "Suíte 101" },
+      "102": { "tipo": "suite", "numero_suite": 102, "descricao": "Suíte 102" },
+      "105": { "tipo": "suite", "numero_suite": 105, "descricao": "Suíte 105" },
+      "109": { "tipo": "suite", "numero_suite": 109, "descricao": "Suíte 109" }
+    }
+  },
+  "bloco2_operacional": {
+    "wifi_ssid": "Motel_WiFi_5G",
+    "wifi_senha": "bemvindo2026",
+    "formas_pagamento": "PIX, Cartão de Crédito, Débito e Dinheiro",
+    "momento_cobranca": "O pagamento é realizado somente na saída.",
+    "regras_pernoite": "Pernoite inicia a partir das 22h e vai até as 12h do dia seguinte, todos os dias, com café da manhã cortesia. Tolerância de 10 minutos na saída.",
+    "politicas": "Entrada permitida apenas para maiores de 18 anos. Não aceitamos pets. Pessoa adicional tem acréscimo de R$ 30,00."
+  },
+  "bloco3_faq": {
+    "hidromassagem": "Para ligar a hidromassagem, encha a banheira até cobrir todos os jatos antes de apertar o botão prateado na borda. Nunca ligue a hidro vazia. Leva cerca de 10 minutos para encher.",
+    "ar_tv_som": "Os controles do ar-condicionado e da TV ficam no criado-mudo ao lado da cama. Canais adultos ficam a partir do canal 100. O som Bluetooth aparece como 'Suite_Audio' sem senha.",
+    "copa_cardapio": "Nossa copa funciona 24 horas com bebidas, porções e pratos quentes. Você pode escanear o QR Code na cabeceira da cama para ver o cardápio e pedir pelo celular, ou pedir aqui pelo interfone que eu transfiro para a copa.",
+    "itens_extras": "Oferecemos secador de cabelo, carregador de celular e toalha extra como cortesia — basta solicitar que nossa camareira leva até a portinhola."
+  },
+  "bloco4_descricoes_categorias": {
+    "Luxo": "Ar-condicionado split, TV Smart com canais adultos, som Bluetooth, frigobar e garagem privativa.",
+    "Hidro": "Banheira de hidromassagem dupla, iluminação LED, cadeira erótica, ar-condicionado, TV Smart e garagem privativa.",
+    "Master": "Suíte ampla com hidromassagem grande, teto solar, pole dance, iluminação cenográfica, dois ambientes e garagem privativa."
+  },
+  "suites_demo": [
+    {
+      "numeroquarto": 101,
+      "tipoquarto": "Luxo",
+      "status": "manutencao",
+      "valor_periodo": 90.00,
+      "tempo_periodo": "2 horas",
+      "valor_pernoite": 160.00,
+      "hora_adicional": 25.00,
+      "add_pessoa": 30.00
+    },
+    {
+      "numeroquarto": 102,
+      "tipoquarto": "Luxo",
+      "status": "livre",
+      "valor_periodo": 90.00,
+      "tempo_periodo": "2 horas",
+      "valor_pernoite": 160.00,
+      "hora_adicional": 25.00,
+      "add_pessoa": 30.00
+    },
+    {
+      "numeroquarto": 103,
+      "tipoquarto": "Hidro",
+      "status": "livre",
+      "valor_periodo": 140.00,
+      "tempo_periodo": "2 horas",
+      "valor_pernoite": 240.00,
+      "hora_adicional": 35.00,
+      "add_pessoa": 30.00
+    },
+    {
+      "numeroquarto": 105,
+      "tipoquarto": "Hidro",
+      "status": "ocupado-periodo",
+      "valor_periodo": 140.00,
+      "tempo_periodo": "2 horas",
+      "valor_pernoite": 240.00,
+      "hora_adicional": 35.00,
+      "add_pessoa": 30.00
+    },
+    {
+      "numeroquarto": 108,
+      "tipoquarto": "Luxo",
+      "status": "livre",
+      "valor_periodo": 90.00,
+      "tempo_periodo": "2 horas",
+      "valor_pernoite": 160.00,
+      "hora_adicional": 25.00,
+      "add_pessoa": 30.00
+    },
+    {
+      "numeroquarto": 109,
+      "tipoquarto": "Luxo",
+      "status": "limpeza",
+      "valor_periodo": 90.00,
+      "tempo_periodo": "2 horas",
+      "valor_pernoite": 160.00,
+      "hora_adicional": 25.00,
+      "add_pessoa": 30.00
+    },
+    {
+      "numeroquarto": 110,
+      "tipoquarto": "Master",
+      "status": "livre",
+      "valor_periodo": 190.00,
+      "tempo_periodo": "2 horas",
+      "valor_pernoite": 320.00,
+      "hora_adicional": 45.00,
+      "add_pessoa": 30.00
+    }
+  ]
+}

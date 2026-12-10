@@ -178,6 +178,32 @@ public class TelaSistemaModerno extends JFrame {
         }
     }
 
+    /**
+     * Executa verificação e atualização automática disparada remotamente pelo Sistema Gerente via MQTT.
+     * Reporta o progresso em `sistema_telemetria.status_atualizacao` sem abrir janelas bloqueantes.
+     */
+    public static void executarAtualizacaoRemotaSilenciosa() {
+        new Thread(() -> {
+            com.motelinteligente.service.TelemetriaService telemetria =
+                    com.motelinteligente.service.TelemetriaService.getInstance();
+            try {
+                telemetria.registrarStatusAtualizacao("Atualização remota iniciada...");
+                TelaSistemaModerno updater = new TelaSistemaModerno();
+                updater.updateAppIfNecessary(msg -> {
+                    logger.info("[ATT-REMOTA] {}", msg);
+                    if (msg.contains("Baixando") || msg.contains("Download concluído")
+                            || msg.contains("Já está na versão mais recente")
+                            || msg.contains("Nenhum arquivo executável")) {
+                        telemetria.registrarStatusAtualizacao(msg);
+                    }
+                });
+            } catch (Exception e) {
+                logger.error("[ATT-REMOTA] Erro na atualização remota", e);
+                telemetria.registrarStatusAtualizacao("Erro na att remota: " + e.getMessage());
+            }
+        }, "AtualizacaoRemotaThread").start();
+    }
+
     public void iniciarVerificacao() {
         startButton.setEnabled(false);
         progressBar.setVisible(true);
@@ -492,15 +518,12 @@ public class TelaSistemaModerno extends JFrame {
             com.motelinteligente.dados.configGlobal config = com.motelinteligente.dados.configGlobal.getInstance();
             String user = config.getUsuario();
             String pass = config.getSenhaTemporaria();
-            
+
             if (user != null && pass != null) {
-                String combined = user + ":" + pass;
-                String encoded = java.util.Base64.getEncoder().encodeToString(combined.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                java.nio.file.Files.write(java.nio.file.Paths.get("session.tmp"), encoded.getBytes());
-                logger.info("Sessão salva com sucesso (Base64) para o usuário: " + user);
+                SessaoSegura.salvarSessao(user, pass);
             }
         } catch (Exception e) {
-            logger.error("Erro ao preparar sessão: " + e.getMessage());
+            logger.error("Erro ao preparar sessão segura: " + e.getMessage());
         }
     }
 }

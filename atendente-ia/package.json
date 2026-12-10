@@ -1,0 +1,19 @@
+{
+  "name": "motel-inteligente-atendente-ia",
+  "version": "1.0.0",
+  "description": "Módulo Atendente Virtual IA por Voz para Motéis (Ecossistema Motel Inteligente)",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mqtt": "^5.10.3",
+    "msedge-tts": "^2.1.1",
+    "mysql2": "^3.12.0",
+    "ws": "^8.18.0"
+  }
+}

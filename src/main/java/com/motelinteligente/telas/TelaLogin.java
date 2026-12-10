@@ -403,6 +403,19 @@ public class TelaLogin extends javax.swing.JFrame {
             logger.info("[LOGIN] Tentativa de login com usuário='{}'", texto_login);
             String cargoEncontrado = new ffuncionario().verificaLogin(texto_login, texto_senha);
             if (cargoEncontrado != null) {
+                // Validação de licença (online com espelho assinado no banco local + regra dos 90 dias)
+                com.motelinteligente.service.LicencaService.StatusLicenca statusLicenca =
+                        com.motelinteligente.service.LicencaService.getInstance().verificarLicenca(true);
+                if (statusLicenca.isBloqueado()) {
+                    logger.warn("[LOGIN] Acesso bloqueado pela licença (estado={})", statusLicenca.getEstado());
+                    setCursor(Cursor.getDefaultCursor());
+                    boolean liberado = DialogLicenca.mostrarBloqueio(this, statusLicenca, false);
+                    if (!liberado) {
+                        return;
+                    }
+                    statusLicenca = com.motelinteligente.service.LicencaService.getInstance().getUltimoStatus();
+                }
+
                 this.cargo = cargoEncontrado;
                 logger.info("[LOGIN] Login bem-sucedido para usuário='{}', cargo='{}'", texto_login, cargoEncontrado);
 
@@ -443,6 +456,13 @@ public class TelaLogin extends javax.swing.JFrame {
 
                     // Salvar sessão para caso de atualização automática
                     configuracoes.setSenhaTemporaria(texto_senha);
+
+                    // Se estiver nos últimos 15 dias antes do bloqueio, exibir alerta vermelho
+                    final com.motelinteligente.service.LicencaService.StatusLicenca stAviso =
+                            com.motelinteligente.service.LicencaService.getInstance().getUltimoStatus();
+                    if (stAviso != null && stAviso.isAvisoCritico()) {
+                        SwingUtilities.invokeLater(() -> DialogLicenca.mostrarAvisoCritico(tela, stAviso));
+                    }
                 } catch (Exception ex) {
                     logger.error("[LOGIN] Erro ao abrir tela principal", ex);
                     JOptionPane.showMessageDialog(this, "Erro ao abrir a tela principal: " + ex.getMessage(),
@@ -520,27 +540,20 @@ public class TelaLogin extends javax.swing.JFrame {
         }
 
         try {
-            java.io.File sessionFile = new java.io.File("session.tmp");
-            if (sessionFile.exists()) {
-                if (afterUpdate) {
-                    byte[] encodedBytes = java.nio.file.Files.readAllBytes(sessionFile.toPath());
-                    String decoded = new String(
-                            java.util.Base64.getDecoder().decode(encodedBytes),
-                            java.nio.charset.StandardCharsets.UTF_8);
-                    String[] parts = decoded.split(":");
-
-                    if (parts.length == 2) {
-                        txt_login.setText(parts[0]);
-                        txt_senha.setText(parts[1]);
-                        bt_entrar.doClick();
-                    }
+            if (afterUpdate) {
+                // Lê, valida expiração (2 min) e APAGA imediatamente do disco antes do login
+                String[] credenciais = com.motelinteligente.dados.SessaoSegura.consumirSessao();
+                if (credenciais != null && credenciais.length == 2) {
+                    txt_login.setText(credenciais[0]);
+                    txt_senha.setText(credenciais[1]);
+                    bt_entrar.doClick();
                 }
-
-                // Sempre remove o arquivo temporário para não deixar resíduos de sessão no disco
-                sessionFile.delete();
+            } else {
+                // Em inicializações normais, garante que nenhum arquivo de sessão permaneça no disco
+                com.motelinteligente.dados.SessaoSegura.limparQualquerSessaoResidual();
             }
         } catch (Exception e) {
-            // Ignora erro
+            com.motelinteligente.dados.SessaoSegura.limparQualquerSessaoResidual();
         }
     }
 

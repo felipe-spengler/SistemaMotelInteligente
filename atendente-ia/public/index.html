@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Atendente Virtual IA — Simulador de Interfone</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">MI</div>
+      <div>
+        <h1>Atendente Virtual IA</h1>
+        <p>Simulador de Interfone (PC &amp; Celular) — Fase 1B</p>
+      </div>
+    </div>
+    <div class="topbar-badges">
+      <span id="badgeSafeMode" class="pill pill-info">Carregando...</span>
+      <span id="badgeKeys" class="pill pill-neutral">APIs</span>
+      <button id="btnAbrirConfig" class="btn-outline" type="button">⚙️ Configurar IA (4 Blocos)</button>
+    </div>
+  </header>
+
+  <main class="grid-main">
+    <!-- Coluna Esquerda: Telefone / Interfone -->
+    <section class="card phone-card">
+      <div class="card-header">
+        <h2>📞 Interfone Simulado</h2>
+        <div id="callTimerBox" class="timer-box hidden">
+          <span id="callTimerText">00s / 20s</span>
+          <div class="timer-bar"><div id="callTimerFill"></div></div>
+        </div>
+      </div>
+
+      <!-- Origem da Ligação (BINA) -->
+      <div class="origin-group">
+        <label>Origem da ligação (BINA simulado):</label>
+        <div class="origin-buttons">
+          <button class="origin-btn active" data-ramal="290" type="button">🚗 Portaria Entrada (290)</button>
+          <button class="origin-btn" data-ramal="105" type="button">🛏️ Suíte 105 (Dúvidas)</button>
+          <button class="origin-btn" data-ramal="291" type="button">🚪 Portaria Saída (291)</button>
+        </div>
+      </div>
+
+      <!-- Modo de Voz -->
+      <div class="voice-mode-row">
+        <label class="toggle-label">
+          <input type="checkbox" id="chkVadAuto" checked />
+          <span>Mãos-livres automático (VAD — igual ao ESP32)</span>
+        </label>
+        <span id="callStatusPill" class="pill pill-neutral">Desconectado</span>
+      </div>
+
+      <!-- Botões de Ligação + Microfone -->
+      <div class="call-controls">
+        <button id="btnLigar" class="btn-call" type="button">📞 Ligar para Recepção</button>
+        <button id="btnDesligar" class="btn-hangup hidden" type="button">📵 Desligar</button>
+      </div>
+
+      <div id="pttContainer" class="ptt-container hidden">
+        <button id="btnPtt" class="btn-ptt" type="button">🎙️ Segure para Falar</button>
+        <div class="vu-meter"><div id="vuFill"></div></div>
+      </div>
+
+      <!-- Transcript da Conversa -->
+      <div id="chatLog" class="chat-log">
+        <div class="chat-empty">
+          Escolha a origem acima e clique em <strong>Ligar para Recepção</strong> para conversar com a IA por voz ou texto.
+        </div>
+      </div>
+
+      <!-- Entrada de texto rápida (teste silencioso) -->
+      <form id="textForm" class="text-form">
+        <input id="txtMensagem" type="text" placeholder="Ou digite aqui para testar sem microfone..." disabled autocomplete="off" />
+        <button id="btnEnviarTexto" type="submit" disabled>Enviar</button>
+      </form>
+    </section>
+
+    <!-- Coluna Direita: Painel ERP Ao Vivo + Eventos de Hardware/Tools -->
+    <section class="right-col">
+      <!-- Mapa Ao Vivo de Suítes -->
+      <div class="card">
+        <div class="card-header">
+          <h2>🏨 Suítes no ERP (Tempo Real)</h2>
+          <button id="btnResetDemo" class="btn-outline btn-sm" type="button">↺ Resetar Demo</button>
+        </div>
+        <div id="suitesGrid" class="suites-grid"></div>
+      </div>
+
+      <!-- Telemetria de Latência + Comandos Hardware/MQTT -->
+      <div class="card">
+        <div class="card-header">
+          <h2>⚡ Telemetria, Tools &amp; Hardware (ESP32 / MQTT)</h2>
+          <button id="btnLimparLogs" class="btn-outline btn-sm" type="button">Limpar</button>
+        </div>
+        <div class="metrics-bar">
+          <div class="metric-item"><span>STT (Groq)</span><strong id="mStt">—</strong></div>
+          <div class="metric-item"><span>LLM (Gemini)</span><strong id="mLlm">—</strong></div>
+          <div class="metric-item"><span>TTS (Voz)</span><strong id="mTts">—</strong></div>
+          <div class="metric-item highlight"><span>Total</span><strong id="mTotal">—</strong></div>
+        </div>
+        <div id="techLog" class="tech-log"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de Configuração dos 4 Blocos da IA -->
+  <div id="modalConfig" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>⚙️ Base de Conhecimento da IA (4 Blocos)</h2>
+        <button id="btnFecharConfig" class="btn-outline btn-sm" type="button">✕ Fechar</button>
+      </div>
+      <div class="modal-body">
+        <h3>Bloco 1 — Identidade e Telefonia</h3>
+        <div class="form-grid">
+          <label>Nome do Motel <input id="cfgNomeMotel" type="text" /></label>
+          <label>Nome da Atendente IA <input id="cfgNomeAtendente" type="text" /></label>
+          <label>Timeout Transbordo (seg) <input id="cfgTimeout" type="number" min="5" max="120" /></label>
+          <label>Ramal de Transbordo (Caixa) <input id="cfgRamal" type="text" /></label>
+          <label>Pulso Flash (ms) <input id="cfgFlash" type="number" min="100" max="1000" /></label>
+        </div>
+
+        <h3>Bloco 2 — Operacional e Regras</h3>
+        <div class="form-grid">
+          <label>Wi-Fi (SSID) <input id="cfgWifiSsid" type="text" /></label>
+          <label>Wi-Fi (Senha) <input id="cfgWifiSenha" type="text" /></label>
+        </div>
+        <label class="full">Formas de Pagamento <input id="cfgPagamentos" type="text" /></label>
+        <label class="full">Regras de Pernoite <textarea id="cfgPernoite" rows="2"></textarea></label>
+        <label class="full">Políticas e Restrições <textarea id="cfgPoliticas" rows="2"></textarea></label>
+
+        <h3>Bloco 3 — FAQ Estruturado</h3>
+        <label class="full">Hidromassagem <textarea id="cfgHidro" rows="2"></textarea></label>
+        <label class="full">Ar-Condicionado / TV / Som <textarea id="cfgArTv" rows="2"></textarea></label>
+        <label class="full">Copa / Cardápio <textarea id="cfgCopa" rows="2"></textarea></label>
+        <label class="full">Itens Extras / Empréstimos <textarea id="cfgExtras" rows="2"></textarea></label>
+      </div>
+      <div class="modal-footer">
+        <button id="btnSalvarConfig" class="btn-primary" type="button">💾 Salvar Configurações</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
