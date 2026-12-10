@@ -701,8 +701,34 @@ async function salvarConfigGlobal() {
     }
 }
 
-// Init + auto-refresh a cada 30s
-carregarDashboard(false);
-setInterval(() => {
-    if (!document.hidden) carregarDashboard(false);
-}, 30000);
+async function alternarAutoStart(habilitar) {
+    if (!window.gerenteApp) return;
+    try {
+        const res = await window.gerenteApp.setAutoStart(Boolean(habilitar));
+        toast(res.enabled ? 'Inicialização com o Windows ativada!' : 'Inicialização com o Windows desativada.', 'ok');
+    } catch (e) {
+        toast('Erro ao alterar inicialização: ' + e.message, 'err');
+    }
+}
+
+async function sincronizarUiDesktop() {
+    if (!window.gerenteApp) return;
+    const panel = document.getElementById('panelStartupDesktop');
+    if (panel) panel.style.display = 'block';
+    try {
+        const status = await window.gerenteApp.getAutoStart();
+        const chk = document.getElementById('chkAutoStart');
+        if (chk) chk.checked = Boolean(status.enabled);
+    } catch (_) {}
+}
+
+// Atualiza SOMENTE quando o usuário abre a janela (zero polling em segundo plano!)
+if (window.gerenteApp && typeof window.gerenteApp.onWindowShown === 'function') {
+    sincronizarUiDesktop();
+    window.gerenteApp.onWindowShown(() => {
+        carregarDashboard(false);
+    });
+} else {
+    // Fallback se aberto manualmente no navegador
+    carregarDashboard(false);
+}

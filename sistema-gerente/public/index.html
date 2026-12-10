@@ -117,6 +117,19 @@
             </div>
         </div>
 
+        <div class="panel" id="panelStartupDesktop" style="display:none;">
+            <div class="panel-head">
+                <div>
+                    <h3>Aplicativo no Windows (Segundo Plano)</h3>
+                    <small style="color:var(--muted);">Ao fechar no X, o app permanece na bandeja do relógio sem consultar os bancos até você abrir novamente.</small>
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.86rem;font-weight:700;">
+                    <input type="checkbox" id="chkAutoStart" style="width:16px;height:16px;" onchange="alternarAutoStart(this.checked)">
+                    Iniciar junto com o Windows
+                </label>
+            </div>
+        </div>
+
         <div class="panel">
             <div class="panel-head">
                 <h3>Configurações Globais (MQTT &amp; GitHub)</h3>

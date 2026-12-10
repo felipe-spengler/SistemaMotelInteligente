@@ -113,15 +113,17 @@ public class ConexaoRemota {
                 "  java_versao VARCHAR(60) DEFAULT NULL," +
                 "  uptime_inicio TIMESTAMP NULL DEFAULT NULL," +
                 "  status_atualizacao VARCHAR(255) DEFAULT NULL" +
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;";
+                ") ENGINE=InnoDB;";
 
         try (Connection link = remoteDataSource.getConnection();
              java.sql.Statement stmt = link.createStatement()) {
+            try { stmt.executeUpdate(sqlTelemetria); } catch (Exception exTel) {
+                log.warn("Erro ao criar sistema_telemetria: " + exTel.getMessage());
+            }
             stmt.executeUpdate(sqlVendasAvulsas);
             stmt.executeUpdate(sqlDespesas);
             stmt.executeUpdate(sqlRetiradas);
             stmt.executeUpdate(sqlAuditoria);
-            stmt.executeUpdate(sqlTelemetria);
             //log.info("Tabelas no banco remoto inicializadas/verificadas com sucesso.");
         } catch (Exception e) {
             log.error("Erro ao inicializar tabelas no banco de dados remoto: " + e.getMessage(), e);

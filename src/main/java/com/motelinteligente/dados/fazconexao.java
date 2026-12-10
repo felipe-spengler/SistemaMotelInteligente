@@ -105,15 +105,19 @@ public class fazconexao {
                 "  ultimo_check_online TIMESTAMP NULL DEFAULT NULL," +
                 "  maior_data_vista DATE NOT NULL," +
                 "  assinatura VARCHAR(128) NOT NULL" +
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;";
+                ") ENGINE=InnoDB;";
 
         try (Connection link = dataSource.getConnection();
              java.sql.Statement stmt = link.createStatement()) {
+            try {
+                stmt.executeUpdate(sqlLicencaLocal);
+            } catch (Exception exLic) {
+                System.err.println("Erro ao criar tabela licenca_local: " + exLic.getMessage());
+            }
             stmt.executeUpdate(sqlVendasAvulsas);
             stmt.executeUpdate(sqlDespesas);
             stmt.executeUpdate(sqlRetiradas);
             stmt.executeUpdate(sqlAuditoria);
-            stmt.executeUpdate(sqlLicencaLocal);
             configGlobal.verificarColunaPortaoManual(link);
 
             // Criar triggers para vendas_avulsas
@@ -163,6 +167,13 @@ public class fazconexao {
         // Agora, cada chamada pega uma conexão do pool
         Connection conn = dataSource.getConnection();
         return createConnectionProxy(conn);
+    }
+
+    /**
+     * Conexão local direta sem o proxy de replicação remota (para tabelas exclusivamente locais, como licenca_local).
+     */
+    public static Connection conectarDireto() throws SQLException {
+        return dataSource.getConnection();
     }
 
     private Connection createConnectionProxy(Connection connection) {

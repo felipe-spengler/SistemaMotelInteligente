@@ -28,7 +28,7 @@ public class BackupProxyHandler implements InvocationHandler {
             "ALARMES", "ANTECIPADO", "CAIXA", "CONFIGURACOES", "DESISTENCIA",
             "FUNCIONARIO", "IMAGENS", "JUSTIFICATIVA", "PREVENDIDOS", "PRODUTOS", "QUARTOS",
             "REGISTRALIMPEZA", "REGISTRALOCADO", "REGISTRAMANUTENCAO", "REGISTRARESERVA", "REGISTRAVENDIDO",
-            "STATUS", "VALORCARTAO", "PORTOES", "RESERVAS", "LOG_SINCRONIZACAO"));
+            "STATUS", "VALORCARTAO", "PORTOES", "RESERVAS", "LOG_SINCRONIZACAO", "LICENCA_LOCAL"));
 
     public static boolean shouldSkipTable(String sql) {
         if (sql == null)

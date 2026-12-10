@@ -297,23 +297,23 @@ function calcularStatusMensalidade(referenteStr, isenta) {
     }
 
     if (inicioRef >= inicioMesAtual) {
-        return { status: 'EM_DIA', label: 'Em dia', diasAtraso: 0, diasParaBloqueio: 90, referenteFmt };
+        return { status: 'EM_DIA', label: 'Em dia', diasAtraso: 0, diasParaBloqueio: 60, referenteFmt };
     }
 
     const vencimento = new Date(refAno, refMes + 1, 10);
     vencimento.setHours(0, 0, 0, 0);
 
     if (hoje <= vencimento) {
-        return { status: 'PROXIMO', label: 'Vence dia 10', diasAtraso: 0, diasParaBloqueio: 90, referenteFmt };
+        return { status: 'PROXIMO', label: 'Vence dia 10', diasAtraso: 0, diasParaBloqueio: 60, referenteFmt };
     }
 
     const diasAtraso = Math.floor((hoje - vencimento) / 86400000);
-    const diasParaBloqueio = Math.max(0, 90 - diasAtraso);
+    const diasParaBloqueio = Math.max(0, 60 - diasAtraso);
 
-    if (diasAtraso >= 90) {
+    if (diasAtraso >= 60) {
         return { status: 'BLOQUEADO', label: `Bloqueado (${diasAtraso}d)`, diasAtraso, diasParaBloqueio: 0, referenteFmt };
     }
-    if (diasAtraso >= 75) {
+    if (diasAtraso >= 45) {
         return { status: 'ALERTA', label: `Bloqueia em ${diasParaBloqueio}d`, diasAtraso, diasParaBloqueio, referenteFmt };
     }
     return { status: 'ATRASADO', label: `Atrasado (${diasAtraso}d)`, diasAtraso, diasParaBloqueio, referenteFmt };
@@ -883,12 +883,28 @@ app.delete('/api/unidades/:id/pagamentos/:pid', async (req, res) => {
     }
 });
 
-app.listen(PORT, HOST, () => {
-    const p = lerApplicationProperties();
-    console.log(`==================================================`);
-    console.log(`  Sistema Gerente - Motel Inteligente (NOC)`);
-    console.log(`  Rodando em: http://${HOST}:${PORT}`);
-    console.log(`  Properties: ${p.encontrado ? p.caminho : 'não encontrado'}`);
-    console.log(`  Unidades detectadas: ${lerUnidades().map(u => u.nome).join(', ') || 'nenhuma'}`);
-    console.log(`==================================================`);
-});
+function startServer(port = PORT) {
+    return new Promise((resolve, reject) => {
+        const server = app.listen(port, HOST, () => {
+            const addr = server.address();
+            const p = lerApplicationProperties();
+            console.log(`==================================================`);
+            console.log(`  Sistema Gerente - Motel Inteligente (NOC)`);
+            console.log(`  Rodando em: http://${HOST}:${addr.port}`);
+            console.log(`  Properties: ${p.encontrado ? p.caminho : 'não encontrado'}`);
+            console.log(`  Unidades detectadas: ${lerUnidades().map(u => u.nome).join(', ') || 'nenhuma'}`);
+            console.log(`==================================================`);
+            resolve({ server, port: addr.port, url: `http://${HOST}:${addr.port}` });
+        });
+        server.on('error', reject);
+    });
+}
+
+if (require.main === module) {
+    startServer(PORT).catch((err) => {
+        console.error('Erro ao iniciar servidor:', err);
+        process.exit(1);
+    });
+}
+
+module.exports = { app, startServer };

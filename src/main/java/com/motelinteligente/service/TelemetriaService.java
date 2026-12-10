@@ -37,7 +37,36 @@ public class TelemetriaService {
     private final Timestamp uptimeInicio = new Timestamp(System.currentTimeMillis());
     private volatile String versaoDetectada;
     private volatile String statusAtualizacao = "OK";
+    private volatile boolean tabelaRemotaGarantida = false;
     private ScheduledExecutorService scheduler;
+
+    private static final String SQL_CREATE_TELEMETRIA =
+            "CREATE TABLE IF NOT EXISTS sistema_telemetria (" +
+            "  id INT NOT NULL PRIMARY KEY," +
+            "  filial VARCHAR(100) NOT NULL," +
+            "  versao_app VARCHAR(40) DEFAULT NULL," +
+            "  ultima_atualizacao TIMESTAMP NULL DEFAULT NULL," +
+            "  ultimo_heartbeat TIMESTAMP NULL DEFAULT NULL," +
+            "  ultimo_backup TIMESTAMP NULL DEFAULT NULL," +
+            "  sincronia_ok TINYINT(1) DEFAULT 1," +
+            "  pendentes_sincronia INT DEFAULT 0," +
+            "  usuario_logado VARCHAR(100) DEFAULT NULL," +
+            "  maquina VARCHAR(120) DEFAULT NULL," +
+            "  sistema_operacional VARCHAR(120) DEFAULT NULL," +
+            "  java_versao VARCHAR(60) DEFAULT NULL," +
+            "  uptime_inicio TIMESTAMP NULL DEFAULT NULL," +
+            "  status_atualizacao VARCHAR(255) DEFAULT NULL" +
+            ") ENGINE=InnoDB";
+
+    private void garantirTabelaRemota(Connection conn) {
+        if (tabelaRemotaGarantida) return;
+        try (java.sql.Statement st = conn.createStatement()) {
+            st.executeUpdate(SQL_CREATE_TELEMETRIA);
+            tabelaRemotaGarantida = true;
+        } catch (Exception e) {
+            logger.warn("[TELEMETRIA] Erro ao garantir sistema_telemetria: {}", e.getMessage());
+        }
+    }
 
     private TelemetriaService() {
         this.versaoDetectada = detectarVersaoAtual();
@@ -75,6 +104,7 @@ public class TelemetriaService {
 
     private void enviarHeartbeatSeguro() {
         try (Connection conn = ConexaoRemota.getConnection()) {
+            garantirTabelaRemota(conn);
             String filial = CarregarVariaveis.getFilial();
             if (filial == null || filial.trim().isEmpty()) filial = "desconhecida";
             filial = filial.trim().toLowerCase();

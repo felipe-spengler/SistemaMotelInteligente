@@ -39,8 +39,8 @@ public class LicencaService {
     private static final LicencaService INSTANCE = new LicencaService();
 
     public static final int DIA_VENCIMENTO = 10;
-    public static final int DIAS_LIMITE_BLOQUEIO = 90;
-    public static final int DIAS_INICIO_AVISO_CRITICO = 75; // últimos 15 dias
+    public static final int DIAS_LIMITE_BLOQUEIO = 60;
+    public static final int DIAS_INICIO_AVISO_CRITICO = 45; // últimos 15 dias
     private static final int TOLERANCIA_RELOGIO_DIAS = 3;
     private static final int TIMEOUT_REMOTO_SEGUNDOS = 5;
 
@@ -98,6 +98,27 @@ public class LicencaService {
 
     private volatile StatusLicenca ultimoStatus;
     private volatile long ultimoPopupBloqueioMs = 0L;
+    private volatile boolean tabelaLocalGarantida = false;
+
+    private static final String SQL_CREATE_LICENCA_LOCAL =
+            "CREATE TABLE IF NOT EXISTS licenca_local (" +
+            "  id INT NOT NULL PRIMARY KEY," +
+            "  filial VARCHAR(100) NOT NULL," +
+            "  referente_pago DATE DEFAULT NULL," +
+            "  ultimo_check_online TIMESTAMP NULL DEFAULT NULL," +
+            "  maior_data_vista DATE NOT NULL," +
+            "  assinatura VARCHAR(128) NOT NULL" +
+            ") ENGINE=InnoDB";
+
+    private void garantirTabelaLocal(Connection conn) {
+        if (tabelaLocalGarantida) return;
+        try (java.sql.Statement st = conn.createStatement()) {
+            st.executeUpdate(SQL_CREATE_LICENCA_LOCAL);
+            tabelaLocalGarantida = true;
+        } catch (Exception e) {
+            logger.error("[LICENCA] Erro ao garantir criação da tabela licenca_local: {}", e.getMessage());
+        }
+    }
 
     private LicencaService() {
     }
@@ -411,19 +432,22 @@ public class LicencaService {
                 + "maior_data_vista = VALUES(maior_data_vista), "
                 + "assinatura = VALUES(assinatura)";
 
-        try (Connection conn = new fazconexao().conectar();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, filial);
-            if (referentePago != null) {
-                ps.setDate(2, Date.valueOf(referentePago));
-            } else {
-                ps.setNull(2, java.sql.Types.DATE);
+        try (Connection conn = fazconexao.conectarDireto()) {
+            garantirTabelaLocal(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, filial);
+                if (referentePago != null) {
+                    ps.setDate(2, Date.valueOf(referentePago));
+                } else {
+                    ps.setNull(2, java.sql.Types.DATE);
+                }
+                ps.setTimestamp(3, tsAgora);
+                ps.setDate(4, Date.valueOf(maiorDataVista));
+                ps.setString(5, assinatura);
+                ps.executeUpdate();
             }
-            ps.setTimestamp(3, tsAgora);
-            ps.setDate(4, Date.valueOf(maiorDataVista));
-            ps.setString(5, assinatura);
-            ps.executeUpdate();
         } catch (Exception e) {
+            tabelaLocalGarantida = false;
             logger.error("[LICENCA] Erro ao salvar licenca_local no MySQL: {}", e.getMessage());
         }
     }
@@ -431,12 +455,15 @@ public class LicencaService {
     private void atualizarMaiorDataVistaLocal(RegistroLocal reg, LocalDate novaMaiorData) {
         String novaAssinatura = gerarAssinatura(reg.filial, reg.referentePago, reg.ultimoCheckEpochSec, novaMaiorData);
         String sql = "UPDATE licenca_local SET maior_data_vista = ?, assinatura = ? WHERE id = 1";
-        try (Connection conn = new fazconexao().conectar();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDate(1, Date.valueOf(novaMaiorData));
-            ps.setString(2, novaAssinatura);
-            ps.executeUpdate();
+        try (Connection conn = fazconexao.conectarDireto()) {
+            garantirTabelaLocal(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setDate(1, Date.valueOf(novaMaiorData));
+                ps.setString(2, novaAssinatura);
+                ps.executeUpdate();
+            }
         } catch (Exception e) {
+            tabelaLocalGarantida = false;
             logger.warn("[LICENCA] Não foi possível atualizar maior_data_vista: {}", e.getMessage());
         }
     }
@@ -444,20 +471,23 @@ public class LicencaService {
     private RegistroLocal lerLicencaLocal() {
         String sql = "SELECT filial, referente_pago, ultimo_check_online, maior_data_vista, assinatura "
                 + "FROM licenca_local WHERE id = 1 LIMIT 1";
-        try (Connection conn = new fazconexao().conectar();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                String fil = rs.getString("filial");
-                Date dRef = rs.getDate("referente_pago");
-                Timestamp tsCheck = rs.getTimestamp("ultimo_check_online");
-                Date dMaior = rs.getDate("maior_data_vista");
-                String ass = rs.getString("assinatura");
-                if (fil == null || dMaior == null || ass == null) return null;
-                long epochSec = tsCheck != null ? (tsCheck.getTime() / 1000L) : 0L;
-                return new RegistroLocal(fil, dRef != null ? dRef.toLocalDate() : null, epochSec, dMaior.toLocalDate(), ass);
+        try (Connection conn = fazconexao.conectarDireto()) {
+            garantirTabelaLocal(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    String fil = rs.getString("filial");
+                    Date dRef = rs.getDate("referente_pago");
+                    Timestamp tsCheck = rs.getTimestamp("ultimo_check_online");
+                    Date dMaior = rs.getDate("maior_data_vista");
+                    String ass = rs.getString("assinatura");
+                    if (fil == null || dMaior == null || ass == null) return null;
+                    long epochSec = tsCheck != null ? (tsCheck.getTime() / 1000L) : 0L;
+                    return new RegistroLocal(fil, dRef != null ? dRef.toLocalDate() : null, epochSec, dMaior.toLocalDate(), ass);
+                }
             }
         } catch (Exception e) {
+            tabelaLocalGarantida = false;
             logger.error("[LICENCA] Erro ao ler licenca_local: {}", e.getMessage());
         }
         return null;
