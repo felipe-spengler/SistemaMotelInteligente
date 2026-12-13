@@ -118,6 +118,8 @@ public class TelaPrincipalController {
                 Color corFundo = meuVerde;
                 Color corBorda = outroVerde;
                 boolean auto = false;
+                boolean alertaLimpeza = false;
+                String textoAlertaLimpeza = null;
 
                 if (status.equals("livre")) {
                     corFundo = meuVerde;
@@ -127,9 +129,21 @@ public class TelaPrincipalController {
                     corFundo = meuCinza;
                     corBorda = outroCinza;
                 } else if (status.equals("limpeza")) {
-                    labelExtra = "LIMPEZA";
-                    corFundo = meuAmarelo;
-                    corBorda = outroAmarelo;
+                    long minLimpeza = calcularMinutosDecorridos(q.getHoraStatus());
+                    if (minLimpeza >= 0) {
+                        labelExtra = "LIMPEZA • " + formatarMinutosCurto(minLimpeza);
+                    } else {
+                        labelExtra = "LIMPEZA";
+                    }
+                    if (minLimpeza >= 25) {
+                        alertaLimpeza = true;
+                        textoAlertaLimpeza = "ATRASADA (" + formatarMinutosCurto(minLimpeza) + ")";
+                        corFundo = new Color(251, 146, 60); // Orange-400 (Alerta de limpeza demorada)
+                        corBorda = new Color(194, 65, 12);  // Orange-700
+                    } else {
+                        corFundo = meuAmarelo;
+                        corBorda = outroAmarelo;
+                    }
                 } else if (status.equals("reservado")) {
                     labelExtra = "RESERVADO";
                     corFundo = meuAzul;
@@ -154,9 +168,8 @@ public class TelaPrincipalController {
                     quadrado.setQuartoClickListener(view);
                     mapaQuadrados.put(num, quadrado);
                     srPane.add(quadrado);
-                } else {
-                    quadrado.atualizar(labelExtra, corBorda, auto, portaoManual);
                 }
+                quadrado.atualizar(labelExtra, corBorda, auto, portaoManual, alertaLimpeza, textoAlertaLimpeza);
                 quadrado.setBackground(corFundo);
                 quadrado.setSelecionado(num == quartoSelecionado);
             }
@@ -263,6 +276,24 @@ public class TelaPrincipalController {
         }
     }
 
+    public long calcularMinutosDecorridos(String dataBanco) {
+        if (dataBanco == null || dataBanco.trim().isEmpty()) return -1;
+        try {
+            Timestamp horaBanco = Timestamp.valueOf(dataBanco);
+            long diff = System.currentTimeMillis() - horaBanco.getTime();
+            return Math.max(0, diff / 60000L);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private String formatarMinutosCurto(long totalMin) {
+        if (totalMin < 60) return totalMin + " min";
+        long h = totalMin / 60;
+        long m = totalMin % 60;
+        return String.format("%dh%02d", h, m);
+    }
+
     public String calculaData(String dataBanco) {
         try {
             Timestamp horaBanco = Timestamp.valueOf(dataBanco);
@@ -341,31 +372,63 @@ public class TelaPrincipalController {
     }
 
     public void executaIniciar(int quartoEmFoco) {
-        if (quartoEmFoco != 0) {
+        if (quartoEmFoco == 0) return;
+
+        fquartos dao = new fquartos();
+        int locacaoPresa = dao.getIdLocacao(quartoEmFoco);
+        if (locacaoPresa > 0) {
+            logger.warn("[LOCACAO] Quarto {} já possui locação aberta ID {} no banco ao tentar iniciar.", quartoEmFoco, locacaoPresa);
+            Object[] opcoes = {"Recuperar como Ocupado", "Cancelar"};
+            int escolha = JOptionPane.showOptionDialog(
+                    null,
+                    "O Quarto " + quartoEmFoco + " já possui uma locação em aberto no banco (ID #" + locacaoPresa + ").\n\n"
+                    + "Deseja recuperar o quarto como OCUPADO na tela para poder conferir ou encerrar essa locação?",
+                    "Locação em aberto encontrada",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE,
+                    null,
+                    opcoes,
+                    opcoes[0]);
+            if (escolha == JOptionPane.YES_OPTION) {
+                Timestamp horaIni = dao.getHoraInicioLocacao(locacaoPresa);
+                if (horaIni == null) horaIni = new Timestamp(System.currentTimeMillis());
+                dao.setStatus(quartoEmFoco, "ocupado-periodo", horaIni);
+                mudaStatusNaCache(quartoEmFoco, "ocupado-periodo", horaIni);
+                com.motelinteligente.service.AuditoriaService.registrar(
+                        "RECUPERACAO_LOCACAO", "ALTA", quartoEmFoco, locacaoPresa, 0.0,
+                        "Quarto " + quartoEmFoco + " recuperado como ocupado devido a locação aberta ID #" + locacaoPresa);
+                view.mostraQuartos();
+                view.focoQuarto();
+            }
+            return;
+        }
+
+        if (dao.registraLocacao(quartoEmFoco)) {
+            if (!dao.setStatus(quartoEmFoco, "ocupado-periodo")) {
+                JOptionPane.showMessageDialog(null, "Falha ao atualizar status do quarto no banco!");
+                return;
+            }
             mudaStatusNaCache(quartoEmFoco, "ocupado-periodo", null);
             view.mostraQuartos();
-            if (new fquartos().registraLocacao(quartoEmFoco)) {
-                if (!new fquartos().setStatus(quartoEmFoco, "ocupado-periodo")) {
-                    JOptionPane.showMessageDialog(null, "Falha ao iniciar locação no banco!");
-                } else {
-                    view.focoQuarto();
-                    new Thread(() -> {
-                        try {
-                            Thread.sleep(300);
-                            if (!CacheDados.getInstancia().isPortaoManual(quartoEmFoco)) {
-                                new ConectaArduino(quartoEmFoco);
-                                Thread.sleep(800);
-                            }
-                        } catch (InterruptedException ex) {
-                            Thread.currentThread().interrupt();
-                            logger.error("Thread interrompida ao acionar Arduino no início da locação", ex);
-                        }
-                        new ConectaArduino(888);
-                    }).start();
+            view.focoQuarto();
+            new Thread(() -> {
+                try {
+                    Thread.sleep(300);
+                    if (!CacheDados.getInstancia().isPortaoManual(quartoEmFoco)) {
+                        new ConectaArduino(quartoEmFoco);
+                        Thread.sleep(800);
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    logger.error("Thread interrompida ao acionar Arduino no início da locação", ex);
                 }
-            } else {
-                JOptionPane.showMessageDialog(null, "Falha ao iniciar locação!");
-            }
+                new ConectaArduino(888);
+            }).start();
+        } else {
+            JOptionPane.showMessageDialog(null,
+                    "Não foi possível iniciar a locação do Quarto " + quartoEmFoco + ".\nVerifique se há pendência de licença ou erro de conexão.",
+                    "Falha ao iniciar locação", JOptionPane.WARNING_MESSAGE);
+            view.mostraQuartos();
         }
     }
 
@@ -385,7 +448,29 @@ public class TelaPrincipalController {
     }
 
     public void trocaQuarto(int idLocacao, int quartoEmFoco, int numeroNovoQuarto) {
+        if (quartoEmFoco == numeroNovoQuarto) {
+            return;
+        }
         fquartos quarto = new fquartos();
+
+        // Impede trocar para um quarto de destino que já possui locação aberta no banco
+        int locacaoDestino = quarto.getIdLocacao(numeroNovoQuarto);
+        if (locacaoDestino > 0) {
+            logger.warn("[TROCA] Bloqueada troca do quarto {} para {}: destino já tem locação ativa ID {}", quartoEmFoco, numeroNovoQuarto, locacaoDestino);
+            JOptionPane.showMessageDialog(null,
+                    "Não é possível trocar para o Quarto " + numeroNovoQuarto + " porque ele já possui uma locação aberta (ID #" + locacaoDestino + ").",
+                    "Quarto de destino indisponível", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        String statusDestino = quarto.getStatus(numeroNovoQuarto);
+        if (statusDestino != null && statusDestino.toLowerCase().contains("ocupado")) {
+            JOptionPane.showMessageDialog(null,
+                    "O Quarto " + numeroNovoQuarto + " já está ocupado.",
+                    "Quarto de destino indisponível", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
         String horaStatus = quarto.getDataInicio(quartoEmFoco);
         Timestamp hStatus = null;
         try {
@@ -395,24 +480,38 @@ public class TelaPrincipalController {
             logger.error("Erro ao converter horaStatus para Timestamp. horaStatus={}", horaStatus, e);
         }
 
-        mudaStatusNaCache(quartoEmFoco, "limpeza", hStatus);
-        mudaStatusNaCache(numeroNovoQuarto, "ocupado-periodo", hStatus);
+        String statusOrigem = quarto.getStatus(quartoEmFoco);
+        String novoStatusDestino = (statusOrigem != null && statusOrigem.contains("pernoite"))
+                ? "ocupado-pernoite" : "ocupado-periodo";
 
-        quarto.adicionaRegistro(quartoEmFoco, "limpeza");
-        quarto.setStatus(quartoEmFoco, "limpeza", hStatus);
-        quarto.setStatus(numeroNovoQuarto, "ocupado-periodo", hStatus);
-
-        String SQL = "UPDATE registralocado set numquarto=" + numeroNovoQuarto + " where idlocacao = " + idLocacao;
-        try (Connection link = new fazconexao().conectar()) {
-            PreparedStatement statement = link.prepareStatement(SQL);
+        try (Connection link = new fazconexao().conectar();
+             PreparedStatement statement = link.prepareStatement("UPDATE registralocado SET numquarto = ? WHERE idlocacao = ?")) {
+            statement.setInt(1, numeroNovoQuarto);
+            statement.setInt(2, idLocacao);
             int linhasAfetadas = statement.executeUpdate();
-            if (linhasAfetadas == 1) {
-                JOptionPane.showMessageDialog(null, "Troca de quarto realizada com sucesso!");
+            if (linhasAfetadas != 1) {
+                JOptionPane.showMessageDialog(null, "Não foi possível localizar a locação #" + idLocacao + " para troca.");
+                return;
             }
         } catch (SQLException e) {
             logger.error("Erro ao trocar o quarto de {} para {}", quartoEmFoco, numeroNovoQuarto, e);
             JOptionPane.showMessageDialog(null, "Erro ao trocar o quarto: " + e.getMessage());
+            return;
         }
+
+        quarto.adicionaRegistro(quartoEmFoco, "limpeza");
+        quarto.setStatus(quartoEmFoco, "limpeza");
+        quarto.setStatus(numeroNovoQuarto, novoStatusDestino, hStatus != null ? hStatus : new Timestamp(System.currentTimeMillis()));
+
+        mudaStatusNaCache(quartoEmFoco, "limpeza", null);
+        mudaStatusNaCache(numeroNovoQuarto, novoStatusDestino, hStatus);
+
+        logger.info("[TROCA] Locação ID {} transferida do Quarto {} para Quarto {} (usuário={})",
+                idLocacao, quartoEmFoco, numeroNovoQuarto, configGlobal.getInstance().getUsuario());
+        com.motelinteligente.service.AuditoriaService.registrar(
+                "TROCA_QUARTO", "MEDIA", numeroNovoQuarto, idLocacao, 0.0,
+                "Locação #" + idLocacao + " transferida da Suíte " + quartoEmFoco + " para a Suíte " + numeroNovoQuarto);
+        JOptionPane.showMessageDialog(null, "Troca de quarto realizada com sucesso!");
         view.focoQuarto();
         view.mostraQuartos();
     }
@@ -475,6 +574,11 @@ public class TelaPrincipalController {
                     }
                 } else {
                     logger.info("[ANTECIPADO] Recebimento antecipado atualizado: locacao={}, tipo={}, novo_valor={}, caixa={}, usuario={}", idLocacao, tipo, valor, idCaixaatual, usuario);
+                }
+                if ("desconto".equalsIgnoreCase(tipo) && valor > 0) {
+                    com.motelinteligente.service.AuditoriaService.registrar(
+                            "DESCONTO_APLICADO", valor >= 20f ? "ALTA" : "MEDIA", null, idLocacao, valor,
+                            "Desconto antecipado/negociado na locação #" + idLocacao);
                 }
             }
         } catch (SQLException e) {
@@ -552,8 +656,21 @@ public class TelaPrincipalController {
         return 0;
     }
 
+    private boolean validarSemLocacaoAtiva(int quartoEmFoco, String acao) {
+        int idAtiva = new fquartos().getIdLocacao(quartoEmFoco);
+        if (idAtiva > 0) {
+            logger.warn("[STATUS] Bloqueado '{}' no Quarto {}: existe locação aberta ID {}", acao, quartoEmFoco, idAtiva);
+            JOptionPane.showMessageDialog(null,
+                    "O Quarto " + quartoEmFoco + " possui uma locação em aberto (ID #" + idAtiva + ").\n"
+                    + "Encerre a locação antes de alterar o status para " + acao + ".",
+                    "Quarto com locação ativa", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        return true;
+    }
+
     public void colocarLivre(int quartoEmFoco) {
-        if (quartoEmFoco != 0) {
+        if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "livre")) {
             mudaStatusNaCache(quartoEmFoco, "livre", null);
             view.mostraQuartos();
             new SwingWorker<Void, Void>() {
@@ -571,9 +688,12 @@ public class TelaPrincipalController {
     }
 
     public void colocarManutencao(int quartoEmFoco) {
-        if (quartoEmFoco != 0) {
+        if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "manutenção")) {
             mudaStatusNaCache(quartoEmFoco, "manutencao", null);
             com.motelinteligente.dados.configGlobal.getInstance().setMudanca(true);
+            com.motelinteligente.service.AuditoriaService.registrar(
+                    "QUARTO_MANUTENCAO", "MEDIA", quartoEmFoco, null, 0.0,
+                    "Suíte " + quartoEmFoco + " colocada em MANUTENÇÃO (luzes ligadas sem locação).");
             new SwingWorker<Void, Void>() {
                 @Override
                 protected Void doInBackground() throws Exception {
@@ -591,7 +711,7 @@ public class TelaPrincipalController {
     }
 
     public void colocarReserva(int quartoEmFoco) {
-        if (quartoEmFoco != 0) {
+        if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "reservado")) {
             mudaStatusNaCache(quartoEmFoco, "reservado", null);
             com.motelinteligente.dados.configGlobal.getInstance().setMudanca(true);
             new SwingWorker<Void, Void>() {
@@ -777,6 +897,9 @@ public class TelaPrincipalController {
         }
 
         boolean ok = new fcaixa().salvarVendaAvulsa(idCaixa, idProduto, descricao, quantidade, valorUnd, valorTotal, tipo, formaPgto);
+        if (ok && idProduto > 0 && quantidade > 0 && !"adiantamento".equalsIgnoreCase(tipo)) {
+            new fprodutos().diminuiEstoque(idProduto, quantidade);
+        }
         if (!ok) {
             JOptionPane.showMessageDialog(null, "Erro ao salvar venda avulsa no caixa.", "Erro", JOptionPane.ERROR_MESSAGE);
         }

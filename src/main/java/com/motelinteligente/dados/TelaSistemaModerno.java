@@ -35,6 +35,9 @@ public class TelaSistemaModerno extends JFrame {
 
     private static final Logger logger = LoggerFactory.getLogger(TelaSistemaModerno.class);
     private static final String TARGET_FILE_PREFIX = "MotelInteligente";
+    private static final java.util.concurrent.atomic.AtomicBoolean ATUALIZACAO_EM_ANDAMENTO =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static volatile TelaSistemaModerno instanciaAtualizacaoAtiva;
 
     private JTextArea logTextArea;
     private JProgressBar progressBar;
@@ -98,24 +101,102 @@ public class TelaSistemaModerno extends JFrame {
         backupButton.setForeground(Color.WHITE);
     }
 
+    private boolean pastaContemApp(Path dir) {
+        if (dir == null || !Files.isDirectory(dir)) {
+            return false;
+        }
+        try {
+            return !findAllAppFiles(dir, TARGET_FILE_PREFIX).isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private Path getRootDir() {
+        java.util.List<Path> candidatas = new java.util.ArrayList<>();
+
+        // 1. Propriedade do Launch4j (quando presente)
         String exeDir = System.getProperty("launch4j.exedir");
-        Path rootDir = null;
-        if (exeDir != null && !exeDir.isEmpty()) {
-            rootDir = Paths.get(exeDir);
-        } else {
-            try {
-                java.net.URI uri = TelaSistemaModerno.class.getProtectionDomain().getCodeSource().getLocation().toURI();
-                Path codeSourcePath = Paths.get(uri).toAbsolutePath();
-                rootDir = codeSourcePath.getParent();
-            } catch (Exception e) {
-                // fallback
+        if (exeDir != null && !exeDir.trim().isEmpty()) {
+            try { candidatas.add(Paths.get(exeDir.trim()).toAbsolutePath().normalize()); } catch (Exception ignored) {}
+        }
+
+        // 2. Spring Boot ApplicationHome (funciona inclusive com jar:nested:/.../MotelInteligente-X.Y.Z.exe!/BOOT-INF/classes!/)
+        try {
+            org.springframework.boot.system.ApplicationHome home =
+                    new org.springframework.boot.system.ApplicationHome(TelaSistemaModerno.class);
+            if (home.getSource() != null && home.getSource().getParentFile() != null) {
+                candidatas.add(home.getSource().getParentFile().toPath().toAbsolutePath().normalize());
+            }
+            if (home.getDir() != null) {
+                candidatas.add(home.getDir().toPath().toAbsolutePath().normalize());
+            }
+        } catch (Exception ignored) {}
+
+        // 3. Diretório de trabalho atual (user.dir)
+        try {
+            candidatas.add(Paths.get(".").toAbsolutePath().normalize());
+        } catch (Exception ignored) {}
+
+        // 4. Fallback inteligente: Área de Trabalho do usuário (Desktop / Área de Trabalho / OneDrive)
+        String userHome = System.getProperty("user.home");
+        if (userHome != null && !userHome.isEmpty()) {
+            candidatas.add(Paths.get(userHome, "Desktop").toAbsolutePath().normalize());
+            candidatas.add(Paths.get(userHome, "Área de Trabalho").toAbsolutePath().normalize());
+            candidatas.add(Paths.get(userHome, "OneDrive", "Desktop").toAbsolutePath().normalize());
+            candidatas.add(Paths.get(userHome, "OneDrive", "Área de Trabalho").toAbsolutePath().normalize());
+        }
+
+        // Prioriza a primeira pasta que realmente contém o executável MotelInteligente*.exe/.jar
+        // (evita cair em Documents/logs quando o processo herdou o working dir do updater.bat)
+        Path logsDir = userHome != null
+                ? Paths.get(userHome, "Documents", "logs").toAbsolutePath().normalize()
+                : null;
+
+        for (Path dir : candidatas) {
+            if (logsDir != null && dir.equals(logsDir)) {
+                continue; // Ignora pasta logs se existir o executável real na Desktop/pasta do app
+            }
+            if (pastaContemApp(dir)) {
+                return dir;
             }
         }
-        if (rootDir == null) {
-            rootDir = Paths.get(".").toAbsolutePath().normalize();
+        // Se só existir dentro de logs (caso raro de instalação lá), aceita
+        for (Path dir : candidatas) {
+            if (pastaContemApp(dir)) {
+                return dir;
+            }
         }
-        return rootDir.toAbsolutePath().normalize();
+
+        return candidatas.isEmpty() ? Paths.get(".").toAbsolutePath().normalize() : candidatas.get(0);
+    }
+
+    private String getRunningFileName(List<Path> localApps) {
+        String launch4jFile = System.getProperty("launch4j.exefile");
+        if (launch4jFile != null && !launch4jFile.trim().isEmpty()) {
+            return new File(launch4jFile.trim()).getName();
+        }
+        try {
+            org.springframework.boot.system.ApplicationHome home =
+                    new org.springframework.boot.system.ApplicationHome(TelaSistemaModerno.class);
+            if (home.getSource() != null && home.getSource().isFile()) {
+                String srcName = home.getSource().getName();
+                if (srcName.startsWith(TARGET_FILE_PREFIX) && (srcName.endsWith(".exe") || srcName.endsWith(".jar"))) {
+                    return srcName;
+                }
+            }
+        } catch (Exception ignored) {}
+        String versaoAtual = com.motelinteligente.service.TelemetriaService.getInstance().getVersaoAtual();
+        if (versaoAtual != null && !versaoAtual.trim().isEmpty()) {
+            String ext = localApps.stream()
+                    .map(p -> p.getFileName().toString())
+                    .filter(n -> n.endsWith(".exe") || n.endsWith(".jar"))
+                    .map(n -> n.endsWith(".jar") ? ".jar" : ".exe")
+                    .findFirst()
+                    .orElse(".exe");
+            return TARGET_FILE_PREFIX + "-" + versaoAtual.trim() + ext;
+        }
+        return localApps.isEmpty() ? null : localApps.get(0).getFileName().toString();
     }
 
     public boolean temNovaVersaoDisponivel() {
@@ -127,7 +208,7 @@ public class TelaSistemaModerno extends JFrame {
 
             String remoteUrl = getRemoteAppDownloadUrl();
             String remoteFileName = getFileNameFromUrl(remoteUrl);
-            String localName = localExes.get(0).getFileName().toString();
+            String localName = getRunningFileName(localExes);
             return remoteFileName != null && !remoteFileName.isEmpty() && !remoteFileName.equals(localName);
         } catch (Exception e) {
             logger.warn("Erro ao verificar se há nova versão disponível: {}", e.getMessage());
@@ -135,85 +216,125 @@ public class TelaSistemaModerno extends JFrame {
         return false;
     }
 
-    // Logic copied from TelaSistema.java and adapted
-    private void updateAppIfNecessary(Consumer<String> logger) throws Exception {
-        logger.accept("Buscando arquivos EXE/JAR locais...");
+    // Baixa com segurança em Documents/logs (*.downloading -> arquivo final) sem travar a Área de Trabalho
+    private boolean updateAppIfNecessary(Consumer<String> logCallback, boolean reportarTelemetria) throws Exception {
+        com.motelinteligente.service.TelemetriaService telemetria =
+                com.motelinteligente.service.TelemetriaService.getInstance();
+
+        logCallback.accept("Buscando arquivos EXE/JAR locais...");
         Path rootDir = getRootDir();
+        logCallback.accept("Pasta do aplicativo detectada: " + rootDir.toAbsolutePath());
         List<Path> localApps = findAllAppFiles(rootDir, TARGET_FILE_PREFIX);
 
         if (localApps.isEmpty()) {
-            logger.accept("Nenhum arquivo executável 'MotelInteligente' foi encontrado na pasta raiz.");
-            return;
+            String msg = "Nenhum arquivo executável 'MotelInteligente' foi encontrado em: " + rootDir.toAbsolutePath();
+            logCallback.accept(msg);
+            if (reportarTelemetria) telemetria.registrarStatusAtualizacao(msg);
+            return false;
         }
 
-        logger.accept("Arquivos locais encontrados:");
+        logCallback.accept("Arquivos locais encontrados:");
         for (Path path : localApps) {
-            logger.accept(" - " + path.toAbsolutePath());
+            logCallback.accept(" - " + path.toAbsolutePath());
         }
 
-        logger.accept("Buscando URL de download remoto (EXE/JAR)...");
+        logCallback.accept("Buscando URL de download remoto (EXE/JAR)...");
         String remoteDownloadUrl = getRemoteAppDownloadUrl();
         String remoteFileName = getFileNameFromUrl(remoteDownloadUrl);
-        String firstLocalFileName = localApps.get(0).getFileName().toString();
+        String runningFileName = getRunningFileName(localApps);
 
-        logger.accept("Arquivo Remoto na Nuvem: " + remoteFileName);
+        logCallback.accept("Versão em execução: " + runningFileName);
+        logCallback.accept("Arquivo Remoto na Nuvem: " + remoteFileName);
 
-        if (!firstLocalFileName.equals(remoteFileName)) {
-            logger.accept("A versão é diferente. Baixando atualização...");
-            Path tempDownloadPath = localApps.get(0).toAbsolutePath().getParent().resolve(remoteFileName);
-
-            if (Files.exists(tempDownloadPath)) {
-                Files.delete(tempDownloadPath);
+        if (!remoteFileName.equals(runningFileName)) {
+            logCallback.accept("Nova versão encontrada! Baixando atualização (a tela principal continua livre)...");
+            if (reportarTelemetria) {
+                telemetria.registrarStatusAtualizacao("Baixando " + remoteFileName + "...");
             }
 
-            downloadFile(new URL(remoteDownloadUrl), tempDownloadPath);
-            logger.accept("Download concluído com sucesso!");
+            Path logsDirectory = Paths.get(System.getProperty("user.home"), "Documents", "logs");
+            if (!Files.exists(logsDirectory)) {
+                Files.createDirectories(logsDirectory);
+            }
 
-            logger.accept("Aguardando finalização do processo para substituir as versões...");
-            startUpdaterScript(localApps, tempDownloadPath);
+            Path partFile = logsDirectory.resolve(remoteFileName + ".downloading");
+            Path readyFile = logsDirectory.resolve(remoteFileName);
+
+            Files.deleteIfExists(partFile);
+            downloadFile(new URL(remoteDownloadUrl), partFile, logCallback, reportarTelemetria);
+
+            Files.move(partFile, readyFile, StandardCopyOption.REPLACE_EXISTING);
+            logCallback.accept("Download concluído com sucesso! Preparando reinício...");
+            if (reportarTelemetria) {
+                telemetria.registrarStatusAtualizacao("Download concluído. Reiniciando...");
+            }
+
+            startUpdaterScript(localApps, readyFile);
             Thread.sleep(1000);
             System.exit(0);
+            return true;
         } else {
-            logger.accept("Já está na versão mais recente.");
+            logCallback.accept("Já está na versão mais recente (" + runningFileName + ").");
+            if (reportarTelemetria) {
+                telemetria.registrarStatusAtualizacao("OK");
+            }
+            return false;
         }
     }
 
     /**
-     * Executa verificação e atualização automática disparada remotamente pelo Sistema Gerente via MQTT.
-     * Reporta o progresso em `sistema_telemetria.status_atualizacao` sem abrir janelas bloqueantes.
+     * Abre a tela visual do Atualizador de Sistema na EDT (sem travar a Tela Principal)
+     * e inicia automaticamente o download/instalação quando acionado pelo Sistema Gerente via MQTT.
      */
     public static void executarAtualizacaoRemotaSilenciosa() {
-        new Thread(() -> {
-            com.motelinteligente.service.TelemetriaService telemetria =
-                    com.motelinteligente.service.TelemetriaService.getInstance();
-            try {
-                telemetria.registrarStatusAtualizacao("Atualização remota iniciada...");
-                TelaSistemaModerno updater = new TelaSistemaModerno();
-                updater.updateAppIfNecessary(msg -> {
-                    logger.info("[ATT-REMOTA] {}", msg);
-                    if (msg.contains("Baixando") || msg.contains("Download concluído")
-                            || msg.contains("Já está na versão mais recente")
-                            || msg.contains("Nenhum arquivo executável")) {
-                        telemetria.registrarStatusAtualizacao(msg);
-                    }
-                });
-            } catch (Exception e) {
-                logger.error("[ATT-REMOTA] Erro na atualização remota", e);
-                telemetria.registrarStatusAtualizacao("Erro na att remota: " + e.getMessage());
+        SwingUtilities.invokeLater(() -> {
+            if (ATUALIZACAO_EM_ANDAMENTO.get() && instanciaAtualizacaoAtiva != null) {
+                logger.info("[ATT-REMOTA] Atualização já está em andamento; trazendo janela para frente.");
+                instanciaAtualizacaoAtiva.setState(Frame.NORMAL);
+                instanciaAtualizacaoAtiva.setVisible(true);
+                instanciaAtualizacaoAtiva.toFront();
+                instanciaAtualizacaoAtiva.requestFocus();
+                return;
             }
-        }, "AtualizacaoRemotaThread").start();
+            TelaSistemaModerno updater = new TelaSistemaModerno();
+            updater.setTitle("Atualizador de Sistema (Remoto)");
+            updater.setVisible(true);
+            updater.toFront();
+            updater.iniciarVerificacao(true);
+        });
     }
 
     public void iniciarVerificacao() {
-        startButton.setEnabled(false);
-        progressBar.setVisible(true);
-        logMessage("Iniciando verificação de atualização...");
+        iniciarVerificacao(false);
+    }
 
-        new SwingWorker<Void, String>() {
+    public void iniciarVerificacao(boolean remoto) {
+        if (!ATUALIZACAO_EM_ANDAMENTO.compareAndSet(false, true)) {
+            logMessage("Já existe uma atualização em andamento. Aguarde a conclusão...");
+            return;
+        }
+        instanciaAtualizacaoAtiva = this;
+        startButton.setEnabled(false);
+        progressBar.setValue(0);
+        progressBar.setIndeterminate(true);
+        progressBar.setVisible(true);
+        logMessage(remoto
+                ? "Atualização remota iniciada pelo Sistema Gerente..."
+                : "Iniciando verificação de atualização...");
+
+        com.motelinteligente.service.TelemetriaService telemetria =
+                com.motelinteligente.service.TelemetriaService.getInstance();
+        if (remoto) {
+            telemetria.registrarStatusAtualizacao("Atualização remota iniciada...");
+        }
+
+        new SwingWorker<Boolean, String>() {
             @Override
-            protected Void doInBackground() throws Exception {
-                updateAppIfNecessary(msg -> publish(msg));
-                return null;
+            protected Boolean doInBackground() throws Exception {
+                return updateAppIfNecessary(msg -> {
+                    logger.info("[ATT] {}", msg);
+                    publish(msg);
+                }, remoto);
             }
 
             @Override
@@ -226,14 +347,30 @@ public class TelaSistemaModerno extends JFrame {
             @Override
             protected void done() {
                 try {
-                    get();
+                    Boolean iniciouAtualizacao = get();
                     logMessage("Processo de verificação concluído.");
+                    if (remoto && !Boolean.TRUE.equals(iniciouAtualizacao)) {
+                        javax.swing.Timer fecharTimer = new javax.swing.Timer(3000, ev -> dispose());
+                        fecharTimer.setRepeats(false);
+                        fecharTimer.start();
+                    }
                 } catch (Exception e) {
+                    Throwable causa = (e instanceof java.util.concurrent.ExecutionException && e.getCause() != null)
+                            ? e.getCause() : e;
                     logError(e);
-                    com.motelinteligente.telas.modernas.EstiloModerno.mensagemErro(TelaSistemaModerno.this,
-                            "Erro na Atualização", "Ocorreu um erro durante o processo de verificação/atualização: " + e.getMessage());
+                    if (remoto) {
+                        telemetria.registrarStatusAtualizacao("Erro na att remota: " + causa.getMessage());
+                    } else {
+                        com.motelinteligente.telas.modernas.EstiloModerno.mensagemErro(TelaSistemaModerno.this,
+                                "Erro na Atualização", "Ocorreu um erro durante o processo de verificação/atualização: " + causa.getMessage());
+                    }
                 } finally {
+                    ATUALIZACAO_EM_ANDAMENTO.set(false);
+                    if (instanciaAtualizacaoAtiva == TelaSistemaModerno.this) {
+                        instanciaAtualizacaoAtiva = null;
+                    }
                     startButton.setEnabled(true);
+                    progressBar.setIndeterminate(false);
                     progressBar.setVisible(false);
                 }
             }
@@ -388,24 +525,32 @@ public class TelaSistemaModerno extends JFrame {
         }
     }
 
-    private void downloadFile(URL url, Path dest) throws IOException {
+    private void downloadFile(URL url, Path dest, Consumer<String> logCallback, boolean reportarTelemetria) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setInstanceFollowRedirects(true);
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(30000);
+        connection.setConnectTimeout(20000);
+        connection.setReadTimeout(60000);
         connection.setRequestProperty("User-Agent", "MotelInteligente-Updater");
-        int fileSize = connection.getContentLength();
+        long fileSize = connection.getContentLengthLong();
         long totalBytesRead = 0;
 
         if (fileSize <= 0) {
             SwingUtilities.invokeLater(() -> progressBar.setIndeterminate(true));
         } else {
-            SwingUtilities.invokeLater(() -> progressBar.setIndeterminate(false));
+            SwingUtilities.invokeLater(() -> {
+                progressBar.setIndeterminate(false);
+                progressBar.setValue(0);
+            });
+            logCallback.accept(String.format("Tamanho do pacote: %.1f MB", fileSize / (1024.0 * 1024.0)));
         }
+
+        int ultimoMarcoLog = 0;
+        int ultimoMarcoTel = 0;
+        long ultimoLogTs = System.currentTimeMillis();
 
         try (InputStream in = connection.getInputStream();
                 FileOutputStream fileOutputStream = new FileOutputStream(dest.toFile())) {
-            byte[] dataBuffer = new byte[16384];
+            byte[] dataBuffer = new byte[32768];
             int bytesRead;
             while ((bytesRead = in.read(dataBuffer)) != -1) {
                 fileOutputStream.write(dataBuffer, 0, bytesRead);
@@ -413,6 +558,20 @@ public class TelaSistemaModerno extends JFrame {
                 if (fileSize > 0) {
                     final int progress = (int) Math.min(100, (totalBytesRead * 100L) / fileSize);
                     SwingUtilities.invokeLater(() -> progressBar.setValue(progress));
+
+                    long agora = System.currentTimeMillis();
+                    if (progress >= ultimoMarcoLog + 20 || (agora - ultimoLogTs >= 8000 && progress > ultimoMarcoLog)) {
+                        ultimoMarcoLog = progress;
+                        ultimoLogTs = agora;
+                        logCallback.accept(String.format("Baixando... %d%% (%.1f / %.1f MB)",
+                                progress, totalBytesRead / (1024.0 * 1024.0), fileSize / (1024.0 * 1024.0)));
+                    }
+                    if (reportarTelemetria && progress >= ultimoMarcoTel + 25 && progress < 100) {
+                        ultimoMarcoTel = (progress / 25) * 25;
+                        com.motelinteligente.service.TelemetriaService.getInstance()
+                                .registrarStatusAtualizacao(String.format("Baixando atualização: %d%% (%.1f/%.1f MB)",
+                                        progress, totalBytesRead / (1024.0 * 1024.0), fileSize / (1024.0 * 1024.0)));
+                    }
                 }
             }
         } finally {
@@ -432,7 +591,9 @@ public class TelaSistemaModerno extends JFrame {
         Path updaterScriptPath = logsDirectory.resolve("updater.bat");
         Path newAppInLogs = logsDirectory.resolve(newApp.getFileName());
 
-        Files.copy(newApp, newAppInLogs, StandardCopyOption.REPLACE_EXISTING);
+        if (!newApp.toAbsolutePath().normalize().equals(newAppInLogs.toAbsolutePath().normalize())) {
+            Files.copy(newApp, newAppInLogs, StandardCopyOption.REPLACE_EXISTING);
+        }
 
         long pid = ProcessHandle.current().pid();
 
@@ -492,9 +653,10 @@ public class TelaSistemaModerno extends JFrame {
         scriptContent.append("\n")
                 .append("echo Iniciando nova versao em \"").append(targetPath.toAbsolutePath()).append("\"... >> \"!LOG_FILE!\"\n");
         
+        Path targetDir = targetPath.toAbsolutePath().getParent();
         String command = targetPath.getFileName().toString().endsWith(".jar")
-            ? "start \"\" javaw -jar \"" + targetPath.toAbsolutePath() + "\" --after-update"
-            : "start \"\" \"" + targetPath.toAbsolutePath() + "\" --after-update";
+            ? "start \"\" /D \"" + targetDir + "\" javaw -jar \"" + targetPath.toAbsolutePath() + "\" --after-update"
+            : "start \"\" /D \"" + targetDir + "\" \"" + targetPath.toAbsolutePath() + "\" --after-update";
         
         scriptContent.append(command).append(" >> \"!LOG_FILE!\" 2>&1\n");
         if (!newAppInLogs.toAbsolutePath().normalize().equals(targetPath.toAbsolutePath().normalize())) {

@@ -49,7 +49,7 @@ public class DialogBuscaProduto extends JDialog {
         pnlBusca.setOpaque(false);
         pnlBusca.add(EstiloModerno.criarLabel("Buscar:"));
         txtBusca = EstiloModerno.criarInput();
-        txtBusca.putClientProperty("JTextField.placeholderText", "Digite a descrição do produto para buscar...");
+        txtBusca.putClientProperty("JTextField.placeholderText", "Digite nome, ID ou bipe o código de barras...");
         txtBusca.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) { filtrar(); }
@@ -143,7 +143,12 @@ public class DialogBuscaProduto extends JDialog {
         String query = txtBusca.getText().toLowerCase().trim();
         produtosFiltrados.clear();
         for (vprodutos p : todosProdutos) {
-            if (p.getDescricao().toLowerCase().contains(query)) {
+            String desc = p.getDescricao() != null ? p.getDescricao().toLowerCase() : "";
+            String codBar = p.getCodigoBarras() != null ? p.getCodigoBarras().toLowerCase() : "";
+            if (query.isEmpty()
+                    || desc.contains(query)
+                    || String.valueOf(p.getIdProduto()).equals(query)
+                    || (!codBar.isEmpty() && codBar.contains(query))) {
                 produtosFiltrados.add(p);
             }
         }

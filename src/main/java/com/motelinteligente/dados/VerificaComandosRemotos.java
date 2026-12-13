@@ -286,8 +286,18 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                         new ConectaArduino(888);
                     case "saida" ->
                         new ConectaArduino(999);
-                    default ->
-                        new ConectaArduino(Integer.parseInt(numero));
+                    default -> {
+                        int numQ = Integer.parseInt(numero);
+                        CarregaQuarto qCache = CacheDados.getInstancia().getCacheQuarto().get(numQ);
+                        if (qCache != null && ("livre".equalsIgnoreCase(qCache.getStatusQuarto())
+                                || "manutencao".equalsIgnoreCase(qCache.getStatusQuarto()))) {
+                            String stLabel = "manutencao".equalsIgnoreCase(qCache.getStatusQuarto()) ? "MANUTENÇÃO" : "LIVRE";
+                            com.motelinteligente.service.AuditoriaService.registrar(
+                                    "PORTAO_MANUAL_SEM_LOCACAO", "ALTA", numQ, null, 0.0,
+                                    "Portão da Suíte " + numQ + " acionado remotamente (Site/MQTT) enquanto estava em " + stLabel + ".");
+                        }
+                        new ConectaArduino(numQ);
+                    }
                 }
             } else {
                 int quartoEmFoco = Integer.parseInt(numero);
@@ -308,10 +318,10 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                         String statusALocar = (periodo != null && periodo.toLowerCase().contains("pernoite")) 
                                               ? "ocupado-pernoite" : "ocupado-periodo";
 
-                        mudaStatusNaCache(quartoEmFoco, statusALocar);
                         fquartos dao = new fquartos();
                         
                         if (dao.registraLocacao(quartoEmFoco, periodo)) {
+                            mudaStatusNaCache(quartoEmFoco, statusALocar);
                             if (!dao.setStatus(quartoEmFoco, statusALocar)) {
                                 JOptionPane.showMessageDialog(null, "Falha ao iniciar locação no banco!");
                             } else {
@@ -343,7 +353,7 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                             }
                         } else {
                             logger.error("Erro ao tentar locar - comando remoto - return false ");
-                            JOptionPane.showMessageDialog(null, "Falha ao iniciar locação!");
+                            JOptionPane.showMessageDialog(null, "Falha ao iniciar locação remota no Quarto " + quartoEmFoco + "! Verifique se existe locação aberta pendente.");
                         }
                     } else if (statusAtual != null && statusAtual.startsWith("ocupado")) {
                         logger.info("Comando de locação duplicado ou quarto já ocupado: {} (Status: {}). Ignorando.", quartoEmFoco, statusAtual);
@@ -352,6 +362,10 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                         logger.error("Tentando alugar quarto não disponível. Quarto: {}, Status atual: {}", quartoEmFoco, statusAtual);
                     }
                 } else if (acao.equals("reservar")) {
+                    if (new fquartos().getIdLocacao(quartoEmFoco) > 0) {
+                        logger.warn("[MQTT] Bloqueado 'reservar' no Quarto {}: existe locação ativa.", quartoEmFoco);
+                        return;
+                    }
                     mudaStatusNaCache(quartoEmFoco, "reservado");
                     configGlobal config = configGlobal.getInstance();
                     config.setMudanca(true);
@@ -372,9 +386,16 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                     worker.execute();
                 } else if (acao.equals("manutencao")) {
                     if (quartoEmFoco != 0) {
+                        if (new fquartos().getIdLocacao(quartoEmFoco) > 0) {
+                            logger.warn("[MQTT] Bloqueado 'manutencao' no Quarto {}: existe locação ativa.", quartoEmFoco);
+                            return;
+                        }
                         mudaStatusNaCache(quartoEmFoco, "manutencao");
                         configGlobal config = configGlobal.getInstance();
                         config.setMudanca(true);
+                        com.motelinteligente.service.AuditoriaService.registrar(
+                                "QUARTO_MANUTENCAO", "MEDIA", quartoEmFoco, null, 0.0,
+                                "Suíte " + quartoEmFoco + " colocada em MANUTENÇÃO remotamente (Site/MQTT).");
 
                         SwingWorker<Void, Void> worker = new SwingWorker<Void, Void>() {
                             @Override
@@ -393,6 +414,10 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                     }
                 } else if (acao.equals("disponibilizar")) {
                     if (quartoEmFoco != 0) {
+                        if (new fquartos().getIdLocacao(quartoEmFoco) > 0) {
+                            logger.warn("[MQTT] Bloqueado 'disponibilizar' no Quarto {}: existe locação ativa.", quartoEmFoco);
+                            return;
+                        }
                         mudaStatusNaCache(quartoEmFoco, "livre");
                         configGlobal config = configGlobal.getInstance();
                         config.setMudanca(true);

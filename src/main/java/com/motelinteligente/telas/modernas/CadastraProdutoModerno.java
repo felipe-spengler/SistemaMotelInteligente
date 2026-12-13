@@ -23,9 +23,12 @@ import org.json.JSONObject;
 public class CadastraProdutoModerno extends JDialog {
 
     private JTextField txtId;
+    private JTextField txtCodigoBarras;
     private JTextField txtDescricao;
     private JTextField txtValor;
+    private JTextField txtCusto;
     private JTextField txtEstoque;
+    private JTextField txtEstoqueMinimo;
     private JCheckBox chkControlarEstoque;
     private JTextField txtCategoria;
     private JTextField txtImagem;
@@ -47,28 +50,43 @@ public class CadastraProdutoModerno extends JDialog {
 
     private void initUI() {
         setTitle(atualizar ? "Editar Produto" : "Novo Produto");
-        setSize(500, 650);
+        setSize(540, 720);
         setLocationRelativeTo(getParent());
         EstiloModerno.aplicarEstiloDialog(this);
 
         JPanel pnlPrincipal = new JPanel(
-                new MigLayout("fillx, insets 30, wrap 1", "[grow, fill]", "[]15[]5[]10[]5[]10[]5[]10[]5[]10[]5[]10[]5[]10[]5[]10[]5[grow]15[]10[]20[]"));
-        pnlPrincipal.setBackground(EstiloModerno.BG_BACKGROUND); // Garante fundo correto
+                new MigLayout("fillx, insets 24, wrap 1", "[grow, fill]", "[]12[]6[]8[]6[]8[]6[]8[]6[]8[]6[]8[]6[]8[]14[]"));
+        pnlPrincipal.setBackground(EstiloModerno.BG_BACKGROUND);
 
         pnlPrincipal.add(EstiloModerno.criarTitulo("Detalhes do Produto"), "center");
 
-        // Campos
-        pnlPrincipal.add(EstiloModerno.criarLabel("Código (ID)"));
+        // Código ID + Código de Barras lado a lado
+        JPanel codPanel = new JPanel(new MigLayout("insets 0, fillx", "[120!]12[grow]", "[][]"));
+        codPanel.setOpaque(false);
+        codPanel.add(EstiloModerno.criarLabel("Código (ID)"));
+        codPanel.add(EstiloModerno.criarLabel("Código de Barras (EAN-13)"), "wrap");
         txtId = EstiloModerno.criarInput();
-        pnlPrincipal.add(txtId);
+        txtCodigoBarras = EstiloModerno.criarInput();
+        txtCodigoBarras.putClientProperty("JTextField.placeholderText", "Bipe com leitor USB (opcional)");
+        codPanel.add(txtId, "growx");
+        codPanel.add(txtCodigoBarras, "growx");
+        pnlPrincipal.add(codPanel, "growx");
 
         pnlPrincipal.add(EstiloModerno.criarLabel("Descrição / Nome"));
         txtDescricao = EstiloModerno.criarInput();
         pnlPrincipal.add(txtDescricao);
 
-        pnlPrincipal.add(EstiloModerno.criarLabel("Valor Unitário (R$)"));
+        // Valor de Venda + Preço de Custo lado a lado
+        JPanel precoPanel = new JPanel(new MigLayout("insets 0, fillx", "[grow]12[grow]", "[][]"));
+        precoPanel.setOpaque(false);
+        precoPanel.add(EstiloModerno.criarLabel("Valor de Venda (R$)"));
+        precoPanel.add(EstiloModerno.criarLabel("Preço de Custo (R$)"), "wrap");
         txtValor = EstiloModerno.criarInput();
-        pnlPrincipal.add(txtValor);
+        txtCusto = EstiloModerno.criarInput();
+        txtCusto.setText("0,00");
+        precoPanel.add(txtValor, "growx");
+        precoPanel.add(txtCusto, "growx");
+        pnlPrincipal.add(precoPanel, "growx");
 
         pnlPrincipal.add(EstiloModerno.criarLabel("Categoria"));
         txtCategoria = EstiloModerno.criarInput();
@@ -109,10 +127,11 @@ public class CadastraProdutoModerno extends JDialog {
         pnlFiscal.add(txtCSOSN, "growx");
         // pnlPrincipal.add(pnlFiscal, "growx"); // Ocultado módulo fiscal do cadastro de produtos
 
-        JPanel stockPanel = new JPanel(new MigLayout("insets 0", "[]10[grow]", "[]"));
+        JPanel stockPanel = new JPanel(new MigLayout("insets 0, fillx", "[]10[grow]10[]6[80!]", "[]"));
         stockPanel.setOpaque(false);
 
         chkControlarEstoque = new JCheckBox("Controlar Estoque?");
+        chkControlarEstoque.setOpaque(false);
         stockPanel.add(chkControlarEstoque);
 
         txtEstoque = EstiloModerno.criarInput();
@@ -120,18 +139,27 @@ public class CadastraProdutoModerno extends JDialog {
         txtEstoque.setEnabled(false);
         stockPanel.add(txtEstoque, "growx");
 
-        pnlPrincipal.add(EstiloModerno.criarLabel("Estoque Disponível"));
+        stockPanel.add(EstiloModerno.criarLabel("Mínimo:"));
+        txtEstoqueMinimo = EstiloModerno.criarInput();
+        txtEstoqueMinimo.setText("0");
+        txtEstoqueMinimo.setEnabled(false);
+        stockPanel.add(txtEstoqueMinimo, "growx");
+
+        pnlPrincipal.add(EstiloModerno.criarLabel("Estoque Disponível e Alerta Mínimo"));
         pnlPrincipal.add(stockPanel, "growx");
 
         // Logic for Checkbox
         chkControlarEstoque.addActionListener(e -> {
             if (chkControlarEstoque.isSelected()) {
                 txtEstoque.setEnabled(true);
-                txtEstoque.setText("0");
+                txtEstoqueMinimo.setEnabled(true);
+                if ("-".equals(txtEstoque.getText().trim())) txtEstoque.setText("0");
                 txtEstoque.requestFocus();
             } else {
                 txtEstoque.setEnabled(false);
+                txtEstoqueMinimo.setEnabled(false);
                 txtEstoque.setText("-");
+                txtEstoqueMinimo.setText("0");
             }
         });
 
@@ -158,9 +186,12 @@ public class CadastraProdutoModerno extends JDialog {
         vprodutos produto = new fprodutos().getProduto(id);
         if (produto != null) {
             txtId.setText(String.valueOf(id));
+            txtCodigoBarras.setText(produto.getCodigoBarras() != null ? produto.getCodigoBarras() : "");
             txtDescricao.setText(produto.getDescricao() != null ? produto.getDescricao() : "");
             txtValor.setText(String.valueOf(produto.getValor()));
+            txtCusto.setText(String.format("%.2f", produto.getPrecoCusto()).replace(".", ","));
             txtEstoque.setText(produto.getEstoque() != null ? produto.getEstoque() : "-");
+            txtEstoqueMinimo.setText(String.valueOf(produto.getEstoqueMinimo()));
             txtCategoria.setText(produto.getCategoria() != null ? produto.getCategoria() : "Diversos");
             txtImagem.setText(produto.getImagem() != null ? produto.getImagem() : "");
             txtDetalhes.setText(produto.getDetalhes() != null ? produto.getDetalhes() : "");
@@ -171,9 +202,11 @@ public class CadastraProdutoModerno extends JDialog {
             if (produto.getEstoque() != null && !produto.getEstoque().equals("-")) {
                 chkControlarEstoque.setSelected(true);
                 txtEstoque.setEnabled(true);
+                txtEstoqueMinimo.setEnabled(true);
             } else {
                 chkControlarEstoque.setSelected(false);
                 txtEstoque.setEnabled(false);
+                txtEstoqueMinimo.setEnabled(false);
             }
 
             txtId.setEditable(false);
@@ -192,6 +225,9 @@ public class CadastraProdutoModerno extends JDialog {
         int idProduto = 0;
         String descricao = txtDescricao.getText();
         float valor = 0;
+        float precoCusto = 0;
+        int estoqueMinimo = 0;
+        String codigoBarras = txtCodigoBarras.getText() != null ? txtCodigoBarras.getText().trim() : "";
         String estoque = txtEstoque.getText();
         String categoria = txtCategoria.getText();
         String imagem = txtImagem.getText();
@@ -206,10 +242,15 @@ public class CadastraProdutoModerno extends JDialog {
         }
 
         try {
-            idProduto = Integer.parseInt(txtId.getText());
-            valor = Float.parseFloat(txtValor.getText().replace(",", "."));
+            idProduto = Integer.parseInt(txtId.getText().trim());
+            valor = Float.parseFloat(txtValor.getText().replace(",", ".").trim());
+            String custoStr = txtCusto.getText().replace(",", ".").trim();
+            if (!custoStr.isEmpty()) precoCusto = Float.parseFloat(custoStr);
+            if (chkControlarEstoque.isSelected() && !txtEstoqueMinimo.getText().trim().isEmpty()) {
+                estoqueMinimo = Integer.parseInt(txtEstoqueMinimo.getText().trim());
+            }
         } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this, "Verifique os campos numéricos (ID e Valor).");
+            JOptionPane.showMessageDialog(this, "Verifique os campos numéricos (ID, Valor, Custo e Estoque Mínimo).");
             return;
         }
 
@@ -229,6 +270,9 @@ public class CadastraProdutoModerno extends JDialog {
         novo.setNcm(ncm);
         novo.setCest(cest);
         novo.setCsosn(csosn);
+        novo.setCodigoBarras(codigoBarras);
+        novo.setPrecoCusto(precoCusto);
+        novo.setEstoqueMinimo(estoqueMinimo);
         if (dao.insercao(novo)) {
             JOptionPane.showMessageDialog(this, "Salvo com sucesso!");
             dispose();

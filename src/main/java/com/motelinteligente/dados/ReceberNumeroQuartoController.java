@@ -155,11 +155,11 @@ public class ReceberNumeroQuartoController {
                             String statusALocar = (periodo != null && periodo.toLowerCase().contains("pernoite")) 
                                                   ? "ocupado-pernoite" : "ocupado-periodo";
 
-                            mudaStatusNaCache(quartoEmFoco, statusALocar);
                             fquartos dao = new fquartos();
                             
                             // Chama a nova versão que grava o período_locado diretamente na registralocado
                             if (dao.registraLocacao(quartoEmFoco, periodo)) {
+                                mudaStatusNaCache(quartoEmFoco, statusALocar);
                                 if (!dao.setStatus(quartoEmFoco, statusALocar)) {
                                     JOptionPane.showMessageDialog(null, "Falha ao iniciar locação no banco!");
                                 } else {

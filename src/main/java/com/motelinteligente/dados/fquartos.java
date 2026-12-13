@@ -154,11 +154,19 @@ public class fquartos {
     }
 
     public int getIdLocacao(int num) {
-        try (Connection link = conexao.conectar(); PreparedStatement stmt = link.prepareStatement("SELECT idlocacao FROM registralocado WHERE numquarto = ? AND horafim IS NULL")) {
+        try (Connection link = conexao.conectar(); PreparedStatement stmt = link.prepareStatement("SELECT idlocacao FROM registralocado WHERE numquarto = ? AND horafim IS NULL ORDER BY idlocacao DESC LIMIT 1")) {
             stmt.setInt(1, num);
             try (ResultSet rs = stmt.executeQuery()) { if (rs.next()) return rs.getInt(1); }
         } catch (SQLException e) {}
         return 0;
+    }
+
+    public Timestamp getHoraInicioLocacao(int idLocacao) {
+        try (Connection link = conexao.conectar(); PreparedStatement stmt = link.prepareStatement("SELECT horainicio FROM registralocado WHERE idlocacao = ?")) {
+            stmt.setInt(1, idLocacao);
+            try (ResultSet rs = stmt.executeQuery()) { if (rs.next()) return rs.getTimestamp(1); }
+        } catch (SQLException e) {}
+        return null;
     }
 
     public PeriodoQuarto getPeriodoAtual(int num) {

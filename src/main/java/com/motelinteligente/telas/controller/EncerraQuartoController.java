@@ -594,7 +594,12 @@ public class EncerraQuartoController {
         try (Connection link = new fazconexao().conectar();
                 PreparedStatement statement = link.prepareStatement("DELETE FROM registralocado WHERE idlocacao = ?")) {
             statement.setInt(1, idLocacao);
-            statement.executeUpdate();
+            int excl = statement.executeUpdate();
+            if (excl > 0) {
+                com.motelinteligente.service.AuditoriaService.registrar(
+                        "CANCELAMENTO_LOCACAO", "ALTA", numeroDoQuarto, idLocacao, 0.0,
+                        "Locação #" + idLocacao + " da Suíte " + numeroDoQuarto + " cancelada/excluída.");
+            }
         } catch (SQLException e) {
             logger.error("Erro ao excluir registro locado", e);
         }
@@ -609,7 +614,16 @@ public class EncerraQuartoController {
             statement.setFloat(2, valor);
             statement.setString(3, tipo);
             statement.setString(4, texto);
-            return statement.executeUpdate() > 0;
+            boolean ok = statement.executeUpdate() > 0;
+            if (ok && valor > 0) {
+                boolean ehDesc = "desconto".equalsIgnoreCase(tipo);
+                String sev = ehDesc ? (valor >= 20f ? "ALTA" : "MEDIA") : "INFO";
+                com.motelinteligente.service.AuditoriaService.registrar(
+                        ehDesc ? "DESCONTO_APLICADO" : "ACRESCIMO_APLICADO",
+                        sev, numeroDoQuarto, idLocacao, valor,
+                        (ehDesc ? "Desconto" : "Acréscimo") + " no checkout: " + (texto != null ? texto : "sem motivo"));
+            }
+            return ok;
         } catch (Exception e) {
             logger.error("Erro ao salvar justificativa", e);
             return false;

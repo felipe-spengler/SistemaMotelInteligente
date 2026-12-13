@@ -2619,48 +2619,17 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     }// GEN-LAST:event_lblUsuarioPropertyChange
 
     private void itemReservaActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_itemReservaActionPerformed
-        // TODO add your handling code here:
         if (quartoEmFoco != 0) {
-            mudaStatusNaCache(quartoEmFoco, "reservado", null);
+            controller.colocarReserva(quartoEmFoco);
             mostraQuartos();
-            // a seguir acontece em background
-            SwingWorker<Void, Void> worker;
-            worker = new SwingWorker<Void, Void>() {
-                @Override
-                protected Void doInBackground() throws Exception {
-                    fquartos quarto = new fquartos();
-                    quarto.setStatus(quartoEmFoco, "reservado");
-                    quarto.adicionaRegistro(quartoEmFoco, "reservado");
-                    focoQuarto();
-                    return null;
-                }
-
-            };
-            worker.execute();
         }
     }// GEN-LAST:event_itemReservaActionPerformed
 
     private void itemManutencaoActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_itemManutencaoActionPerformed
-        // setar quarto em manutencao
         if (quartoEmFoco != 0) {
-            mudaStatusNaCache(quartoEmFoco, "manutencao", null);
+            controller.colocarManutencao(quartoEmFoco);
             mostraQuartos();
-            // a seguir acontece em background
-            SwingWorker<Void, Void> worker;
-            worker = new SwingWorker<Void, Void>() {
-                @Override
-                protected Void doInBackground() throws Exception {
-                    fquartos quarto = new fquartos();
-                    quarto.adicionaRegistro(quartoEmFoco, "manutencao");
-                    quarto.setStatus(quartoEmFoco, "manutencao");
-                    focoQuarto();
-                    return null;
-                }
-
-            };
-            worker.execute();
         }
-
     }// GEN-LAST:event_itemManutencaoActionPerformed
 
     private void btFuncionarioActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btFuncionarioActionPerformed
@@ -3084,6 +3053,15 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         if (quartoEmFoco > 0 && CacheDados.getInstancia().isPortaoManual(quartoEmFoco)) {
             logger.info("[ARDUINO] Tentativa de abrir portão do quarto {} bloqueada na TelaPrincipal (Portão em modo MANUAL).", quartoEmFoco);
             return;
+        }
+        if (quartoEmFoco > 0) {
+            CarregaQuarto q = CacheDados.getInstancia().getCacheQuarto().get(quartoEmFoco);
+            if (q != null && ("livre".equalsIgnoreCase(q.getStatusQuarto()) || "manutencao".equalsIgnoreCase(q.getStatusQuarto()))) {
+                String stLabel = "manutencao".equalsIgnoreCase(q.getStatusQuarto()) ? "MANUTENÇÃO (luzes ligadas)" : "LIVRE";
+                com.motelinteligente.service.AuditoriaService.registrar(
+                        "PORTAO_MANUAL_SEM_LOCACAO", "ALTA", quartoEmFoco, null, 0.0,
+                        "Portão da Suíte " + quartoEmFoco + " acionado manualmente na recepção enquanto estava em " + stLabel + ".");
+            }
         }
         SwingUtilities.invokeLater(() -> {
             new ConectaArduino(quartoEmFoco);

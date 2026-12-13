@@ -22,8 +22,68 @@ import org.slf4j.LoggerFactory;
 public class fprodutos {
 
     private static final Logger logger = LoggerFactory.getLogger(fprodutos.class);
+    private static volatile boolean estruturaEstoqueGarantida = false;
+
+    public static void garantirEstruturaEstoque() {
+        if (estruturaEstoqueGarantida) return;
+        synchronized (fprodutos.class) {
+            if (estruturaEstoqueGarantida) return;
+            try (Connection link = new fazconexao().conectar(); Statement st = link.createStatement()) {
+                try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN codigo_barras VARCHAR(40) DEFAULT NULL"); } catch (SQLException ignored) {}
+                try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN preco_custo DECIMAL(10,2) DEFAULT 0.00"); } catch (SQLException ignored) {}
+                try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN estoque_minimo INT DEFAULT 0"); } catch (SQLException ignored) {}
+                st.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS estoque_movimentacoes (" +
+                    "  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY," +
+                    "  data_hora TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP," +
+                    "  idproduto INT NOT NULL," +
+                    "  descricao_produto VARCHAR(150) DEFAULT NULL," +
+                    "  tipo VARCHAR(30) NOT NULL," +
+                    "  quantidade INT NOT NULL," +
+                    "  estoque_anterior INT DEFAULT NULL," +
+                    "  estoque_novo INT DEFAULT NULL," +
+                    "  custo_unitario DECIMAL(10,2) DEFAULT 0.00," +
+                    "  fornecedor VARCHAR(120) DEFAULT NULL," +
+                    "  observacao VARCHAR(255) DEFAULT NULL," +
+                    "  usuario VARCHAR(100) DEFAULT NULL," +
+                    "  INDEX idx_est_mov_data (data_hora)," +
+                    "  INDEX idx_est_mov_prod (idproduto)" +
+                    ") ENGINE=InnoDB"
+                );
+                estruturaEstoqueGarantida = true;
+            } catch (Exception e) {
+                logger.warn("[ESTOQUE] Falha ao garantir estrutura de estoque/código de barras: {}", e.getMessage());
+            }
+        }
+    }
+
+    private void registrarMovimentacaoEstoque(Connection link, int idProduto, String desc, String tipo,
+            int qtd, Integer estAnt, Integer estNovo, float custoUnit, String fornecedor, String obs) {
+        try {
+            String usuario = configGlobal.getInstance().getUsuario();
+            if (usuario == null || usuario.isEmpty()) usuario = "sistema";
+            String sql = "INSERT INTO estoque_movimentacoes (idproduto, descricao_produto, tipo, quantidade, estoque_anterior, estoque_novo, custo_unitario, fornecedor, observacao, usuario) " +
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            try (PreparedStatement ps = link.prepareStatement(sql)) {
+                ps.setInt(1, idProduto);
+                ps.setString(2, desc);
+                ps.setString(3, tipo);
+                ps.setInt(4, qtd);
+                if (estAnt != null) ps.setInt(5, estAnt); else ps.setNull(5, java.sql.Types.INTEGER);
+                if (estNovo != null) ps.setInt(6, estNovo); else ps.setNull(6, java.sql.Types.INTEGER);
+                ps.setFloat(7, custoUnit);
+                ps.setString(8, fornecedor);
+                ps.setString(9, obs);
+                ps.setString(10, usuario);
+                ps.executeUpdate();
+            }
+        } catch (Exception e) {
+            logger.debug("[ESTOQUE] Erro ao gravar movimentação: {}", e.getMessage());
+        }
+    }
 
     public List<vprodutos> mostrarProduto() {
+        garantirEstruturaEstoque();
         List<vprodutos> produtos = new ArrayList<>();
         String consultaSQL = "select * from produtos order by idproduto";
 
@@ -47,9 +107,11 @@ public class fprodutos {
                         produto.setCest(resultado.getString("cest"));
                         produto.setCsosn(resultado.getString("csosn"));
                     } catch (SQLException ex) {
-                        // Fallback se as colunas não existirem
                         if (produto.getCategoria() == null) produto.setCategoria("Diversos");
                     }
+                    try { produto.setCodigoBarras(resultado.getString("codigo_barras")); } catch (SQLException ignored) {}
+                    try { produto.setPrecoCusto(resultado.getFloat("preco_custo")); } catch (SQLException ignored) {}
+                    try { produto.setEstoqueMinimo(resultado.getInt("estoque_minimo")); } catch (SQLException ignored) {}
                     produtos.add(produto);
                 }
             }
@@ -59,13 +121,14 @@ public class fprodutos {
             JOptionPane.showMessageDialog(null,
                     "Erro ao mostrar produtos: " + e.getMessage(),
                     "Erro", JOptionPane.ERROR_MESSAGE);
-        } // 'link' e 'statement' fechados automaticamente
+        }
 
         return produtos;
     }
 
     public boolean diminuiEstoque(int idProduto, int quantidade) {
-        String estoqueQuery = "SELECT estoque FROM produtos WHERE idproduto = ?";
+        garantirEstruturaEstoque();
+        String estoqueQuery = "SELECT descricao, estoque FROM produtos WHERE idproduto = ?";
         String updateQuery = "UPDATE produtos SET estoque = ? WHERE idproduto = ?";
         Connection link = null;
 
@@ -75,35 +138,33 @@ public class fprodutos {
             statement.setInt(1, idProduto);
             ResultSet resultado = statement.executeQuery();
             if (resultado.next()) {
+                String desc = resultado.getString("descricao");
                 String estoque = resultado.getString("estoque");
                 try {
-                    int estoqueAtual = Integer.parseInt(estoque);
-                    int novoEstoque = estoqueAtual - quantidade;
-                    if (novoEstoque >= 0) {
-                        logger.debug("Executando consulta SQL: {}", updateQuery);
-                        statement = link.prepareStatement(updateQuery);
-                        statement.setInt(1, novoEstoque);
-                        statement.setInt(2, idProduto);
-                        int linhasAfetadas = statement.executeUpdate();
-                        if (linhasAfetadas > 0)
+                    int estoqueAtual = Integer.parseInt(estoque.trim());
+                    int novoEstoque = Math.max(0, estoqueAtual - quantidade);
+                    logger.debug("Executando consulta SQL: {}", updateQuery);
+                    try (PreparedStatement upd = link.prepareStatement(updateQuery)) {
+                        upd.setString(1, String.valueOf(novoEstoque));
+                        upd.setInt(2, idProduto);
+                        int linhasAfetadas = upd.executeUpdate();
+                        if (linhasAfetadas > 0) {
                             logger.info("Estoque atualizado. Produto ID: " + idProduto + " - " + quantidade
                                     + " unidades. Restam: " + novoEstoque);
+                            registrarMovimentacaoEstoque(link, idProduto, desc, "SAIDA_VENDA", quantidade,
+                                    estoqueAtual, novoEstoque, 0f, null, "Baixa automática por venda");
+                        }
                         return linhasAfetadas > 0;
-                    } else {
-                        // Não há estoque suficiente
-                        return false;
                     }
-                } catch (NumberFormatException e) {
-                    // O estoque não é um valor numérico inteiro
+                } catch (Exception e) {
+                    // Produto sem controle numérico de estoque (ex: "-")
                     return false;
                 }
             } else {
-                // Produto não encontrado
                 return false;
             }
         } catch (SQLException e) {
             logger.error("Erro : diminuiEstoque(): ", e);
-            JOptionPane.showMessageDialog(null, e.getMessage());
             return false;
         } finally {
             try {
@@ -111,11 +172,82 @@ public class fprodutos {
                     link.close();
                 }
             } catch (SQLException e) {
-                JOptionPane.showMessageDialog(null, e);
                 logger.error("Erro : diminuiEstoque() finally: ", e);
-
             }
         }
+    }
+
+    public boolean registrarEntradaEstoque(int idProduto, int quantidade, float custoUnitario, String fornecedor, String observacao) {
+        garantirEstruturaEstoque();
+        if (quantidade <= 0) return false;
+        try (Connection link = new fazconexao().conectar()) {
+            String desc = "";
+            int estoqueAtual = 0;
+            try (PreparedStatement ps = link.prepareStatement("SELECT descricao, estoque FROM produtos WHERE idproduto = ?")) {
+                ps.setInt(1, idProduto);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) return false;
+                    desc = rs.getString("descricao");
+                    String estStr = rs.getString("estoque");
+                    if (estStr != null && !estStr.trim().isEmpty() && !estStr.trim().equals("-")) {
+                        try { estoqueAtual = Integer.parseInt(estStr.trim()); } catch (NumberFormatException ignored) {}
+                    }
+                }
+            }
+            int novoEstoque = estoqueAtual + quantidade;
+            String sqlUpd = custoUnitario > 0
+                    ? "UPDATE produtos SET estoque = ?, ultimacompra = NOW(), preco_custo = ? WHERE idproduto = ?"
+                    : "UPDATE produtos SET estoque = ?, ultimacompra = NOW() WHERE idproduto = ?";
+            try (PreparedStatement upd = link.prepareStatement(sqlUpd)) {
+                upd.setString(1, String.valueOf(novoEstoque));
+                if (custoUnitario > 0) {
+                    upd.setFloat(2, custoUnitario);
+                    upd.setInt(3, idProduto);
+                } else {
+                    upd.setInt(2, idProduto);
+                }
+                if (upd.executeUpdate() > 0) {
+                    registrarMovimentacaoEstoque(link, idProduto, desc, "ENTRADA_COMPRA", quantidade,
+                            estoqueAtual, novoEstoque, custoUnitario, fornecedor, observacao);
+                    logger.info("[ESTOQUE] Entrada registrada: produto={} (+{}), estoque {} -> {}, custo={}",
+                            idProduto, quantidade, estoqueAtual, novoEstoque, custoUnitario);
+                    return true;
+                }
+            }
+        } catch (SQLException e) {
+            logger.error("Erro ao registrar entrada de estoque: ", e);
+            JOptionPane.showMessageDialog(null, "Erro ao dar entrada no estoque: " + e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+        }
+        return false;
+    }
+
+    public vprodutos buscarPorCodigoOuBarras(String codigo) {
+        garantirEstruturaEstoque();
+        if (codigo == null || codigo.trim().isEmpty()) return null;
+        String limpo = codigo.trim();
+        String sql = "SELECT * FROM produtos WHERE codigo_barras = ? OR CAST(idproduto AS CHAR) = ? LIMIT 1";
+        try (Connection link = new fazconexao().conectar(); PreparedStatement st = link.prepareStatement(sql)) {
+            st.setString(1, limpo);
+            st.setString(2, limpo);
+            try (ResultSet rs = st.executeQuery()) {
+                if (rs.next()) {
+                    vprodutos p = new vprodutos();
+                    p.setIdProduto(rs.getInt("idproduto"));
+                    p.setDescricao(rs.getString("descricao"));
+                    p.setValor(rs.getFloat("valorproduto"));
+                    p.setEstoque(rs.getString("estoque"));
+                    p.setDataCompra(rs.getTimestamp("ultimacompra"));
+                    try { p.setCategoria(rs.getString("categoria")); } catch (SQLException ignored) {}
+                    try { p.setCodigoBarras(rs.getString("codigo_barras")); } catch (SQLException ignored) {}
+                    try { p.setPrecoCusto(rs.getFloat("preco_custo")); } catch (SQLException ignored) {}
+                    try { p.setEstoqueMinimo(rs.getInt("estoque_minimo")); } catch (SQLException ignored) {}
+                    return p;
+                }
+            }
+        } catch (SQLException e) {
+            logger.error("Erro em buscarPorCodigoOuBarras({}): ", limpo, e);
+        }
+        return null;
     }
 
     public boolean verExiste(int numero) {
@@ -163,9 +295,9 @@ public class fprodutos {
     }
 
     public boolean insercao(vprodutos dados) {
-
-        String sql = "INSERT INTO produtos (idproduto, descricao, valorproduto, estoque, ultimacompra, categoria, imagem, detalhes, ncm, cest, csosn) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        garantirEstruturaEstoque();
+        String sql = "INSERT INTO produtos (idproduto, descricao, valorproduto, estoque, ultimacompra, categoria, imagem, detalhes, ncm, cest, csosn, codigo_barras, preco_custo, estoque_minimo) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (Connection link = new fazconexao().conectar();
                 PreparedStatement st = link.prepareStatement(sql)) {
@@ -181,6 +313,10 @@ public class fprodutos {
             st.setString(9, dados.getNcm());
             st.setString(10, dados.getCest());
             st.setString(11, dados.getCsosn());
+            String cb = dados.getCodigoBarras() != null ? dados.getCodigoBarras().trim() : null;
+            st.setString(12, (cb != null && !cb.isEmpty()) ? cb : null);
+            st.setFloat(13, dados.getPrecoCusto());
+            st.setInt(14, dados.getEstoqueMinimo());
 
             boolean result = st.executeUpdate() > 0;
             if (result)
@@ -242,6 +378,9 @@ public class fprodutos {
                     } catch (SQLException ex) {
                         if (produto.getCategoria() == null) produto.setCategoria("Diversos");
                     }
+                    try { produto.setCodigoBarras(rs.getString("codigo_barras")); } catch (SQLException ignored) {}
+                    try { produto.setPrecoCusto(rs.getFloat("preco_custo")); } catch (SQLException ignored) {}
+                    try { produto.setEstoqueMinimo(rs.getInt("estoque_minimo")); } catch (SQLException ignored) {}
                 }
             }
 
@@ -355,7 +494,13 @@ public class fprodutos {
             st.setInt(1, idLocacao);
             st.setInt(2, idProduto);
             st.setInt(3, qntd);
-            st.executeUpdate();
+            int removidos = st.executeUpdate();
+            if (removidos > 0) {
+                float valorItem = getValorProduto(idProduto) * qntd;
+                com.motelinteligente.service.AuditoriaService.registrar(
+                        "EXCLUSAO_PRODUTO", "ALTA", numeroQuarto, idLocacao, valorItem,
+                        "Removido consumo da Suíte " + numeroQuarto + ": " + qntd + "x " + descricao);
+            }
 
         } catch (SQLException e) {
             logger.error("Erro : removePreVendido(): ", e);

@@ -13,6 +13,9 @@ public class vprodutos {
     String ncm;
     String cest;
     String csosn;
+    String codigoBarras;
+    float precoCusto;
+    int estoqueMinimo;
 
     public vprodutos() {
     }
@@ -89,6 +92,15 @@ public class vprodutos {
 
     public String getCsosn() { return csosn; }
     public void setCsosn(String csosn) { this.csosn = csosn; }
+
+    public String getCodigoBarras() { return codigoBarras; }
+    public void setCodigoBarras(String codigoBarras) { this.codigoBarras = codigoBarras; }
+
+    public float getPrecoCusto() { return precoCusto; }
+    public void setPrecoCusto(float precoCusto) { this.precoCusto = precoCusto; }
+
+    public int getEstoqueMinimo() { return estoqueMinimo; }
+    public void setEstoqueMinimo(int estoqueMinimo) { this.estoqueMinimo = estoqueMinimo; }
 
     public vprodutos(int idProduto, String descricao, float valor, String estoque, Timestamp dataCompra, String categoria, String imagem, String detalhes) {
         this.idProduto = idProduto;

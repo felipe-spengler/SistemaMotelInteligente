@@ -68,8 +68,8 @@ public class ObterProdutoFrame extends JFrame {
             }
 
             private void atualizarDescricaoProduto() {
-                String descricao = new fprodutos().getDescicao(txtCodProduto.getText());
-                lblDigitado.setText(descricao);
+                com.motelinteligente.dados.vprodutos p = new fprodutos().buscarPorCodigoOuBarras(txtCodProduto.getText());
+                lblDigitado.setText(p != null ? p.getDescricao() : "");
             }
         });
 
@@ -111,7 +111,13 @@ public class ObterProdutoFrame extends JFrame {
             @Override
             public void keyPressed(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-                    spinnerQuantidade.requestFocus(); // Mover o foco para o campo de quantidade
+                    String digitado = txtCodProduto.getText().trim();
+                    // Se leu um código de barras longo (EAN >= 8 dígitos) com leitor USB, já insere direto!
+                    if (digitado.length() >= 8 && new fprodutos().buscarPorCodigoOuBarras(digitado) != null) {
+                        inserirProduto();
+                    } else {
+                        spinnerQuantidade.requestFocus();
+                    }
                 }
             }
         });
@@ -134,21 +140,22 @@ public class ObterProdutoFrame extends JFrame {
     }
 
     private void inserirProduto() {
-    String idProdutoStr = txtCodProduto.getText();
+    String codigoDigitado = txtCodProduto.getText().trim();
     int quantidade = (Integer) spinnerQuantidade.getValue();
 
-    if (isInteger(idProdutoStr)) {
+    if (!codigoDigitado.isEmpty()) {
         fprodutos produtodao = new fprodutos();
-        String texto = produtodao.getDescicao(idProdutoStr);
+        com.motelinteligente.dados.vprodutos prod = produtodao.buscarPorCodigoOuBarras(codigoDigitado);
         
-        if (texto != null) {
+        if (prod != null) {
+            String texto = prod.getDescricao();
+            int idProdInt = prod.getIdProduto();
             if (quantidade != 0) {
                 boolean inseriu = false;
-                float valor = produtodao.getValorProduto(Integer.parseInt(idProdutoStr));
+                float valor = prod.getValor();
                 float valorSoma = valor * quantidade;
 
                 if (numeroQuarto != 0) {
-                    // Mantém o uso da cache para obter e atualizar o ID da Locação (idLoca)
                     CacheDados cache = CacheDados.getInstancia();
                     int idLoca = cache.getCacheOcupado().get(numeroQuarto).getIdLoca();
                     
@@ -164,15 +171,13 @@ public class ObterProdutoFrame extends JFrame {
                     }
 
                     if (idLoca != 0) {
-                        // Mantém a inserção do produto como Prevendido no banco de dados
-                        produtodao.inserirPrevendido(idLoca, Integer.valueOf(idProdutoStr), Integer.valueOf(quantidade));
+                        produtodao.inserirPrevendido(idLoca, idProdInt, quantidade);
                         inseriu = true;
                     }
                     
                 } else {
-                    // Fluxo original para quando numeroQuarto é 0 (adiciona à tabela temporária/modelo)
                     modelo.addRow(new Object[]{
-                        idProdutoStr,
+                        String.valueOf(idProdInt),
                         quantidade,
                         texto,
                         valor,
@@ -190,10 +195,10 @@ public class ObterProdutoFrame extends JFrame {
                 JOptionPane.showMessageDialog(rootPane, "Quantidade inválida!");
             }
         } else {
-            JOptionPane.showMessageDialog(rootPane, "Código inserido inválido!");
+            JOptionPane.showMessageDialog(rootPane, "Código / Código de barras não encontrado!");
         }
     } else {
-        JOptionPane.showMessageDialog(rootPane, "Digite um valor válido!");
+        JOptionPane.showMessageDialog(rootPane, "Digite ou bipe um código válido!");
     }
 }
 

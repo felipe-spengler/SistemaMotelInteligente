@@ -37,6 +37,7 @@ public class Quadrado extends javax.swing.JPanel {
     private Color corCorpo = new Color(34, 197, 94);
     private boolean hover = false;
     private boolean selecionado = false;
+    private boolean alertaLimpeza = false;
 
     public interface QuartoClickListener {
         void quartoClicado(int nomeDoQuarto);
@@ -124,12 +125,25 @@ public class Quadrado extends javax.swing.JPanel {
     }
 
     public void atualizar(String data, Color minhacor, boolean autoAtend, boolean portaoManual) {
+        atualizar(data, minhacor, autoAtend, portaoManual, false, null);
+    }
+
+    public void atualizar(String data, Color minhacor, boolean autoAtend, boolean portaoManual, boolean alertaLimpeza, String textoAlertaLimpeza) {
         manut.setText(data != null ? data : "");
         if (minhacor != null) {
             this.corHeader = minhacor;
         }
+        this.alertaLimpeza = alertaLimpeza;
         lblAuto.setVisible(autoAtend);
         lblPortaoManual.setVisible(portaoManual);
+        if (lblAlertaLimpeza != null) {
+            if (alertaLimpeza && textoAlertaLimpeza != null && !textoAlertaLimpeza.isEmpty()) {
+                lblAlertaLimpeza.setText(textoAlertaLimpeza);
+                lblAlertaLimpeza.setVisible(true);
+            } else {
+                lblAlertaLimpeza.setVisible(false);
+            }
+        }
         repaint();
     }
 
@@ -187,7 +201,7 @@ public class Quadrado extends javax.swing.JPanel {
 
         g2.setClip(null);
 
-        // Borda do card (destaque forte quando selecionado)
+        // Borda do card (destaque forte quando selecionado ou limpeza atrasada)
         if (selecionado) {
             g2.setColor(new Color(15, 23, 42));
             g2.setStroke(new BasicStroke(3f));
@@ -196,6 +210,10 @@ public class Quadrado extends javax.swing.JPanel {
             g2.setColor(new Color(255, 255, 255, 210));
             g2.setStroke(new BasicStroke(1.5f));
             g2.draw(new RoundRectangle2D.Float(pad + 3.5f, pad + 3.5f, cardW - 7f, cardH - 7f, CARD_ARC - 3, CARD_ARC - 3));
+        } else if (alertaLimpeza) {
+            g2.setColor(new Color(220, 38, 38));
+            g2.setStroke(new BasicStroke(3f));
+            g2.draw(new RoundRectangle2D.Float(pad + 1, pad + 1, cardW - 2, cardH - 2, CARD_ARC, CARD_ARC));
         } else {
             g2.setColor(new Color(15, 23, 42, hover ? 70 : 35));
             g2.setStroke(new BasicStroke(1f));
@@ -255,6 +273,8 @@ public class Quadrado extends javax.swing.JPanel {
 
         lblPortaoManual = criarBadge("PORTÃO MANUAL", new Color(15, 23, 42, 220), new Color(250, 204, 21));
         lblAuto = criarBadge("AUTOATENDIMENTO", new Color(15, 23, 42, 165), Color.WHITE);
+        lblAlertaLimpeza = criarBadge("LIMPEZA ATRASADA", new Color(220, 38, 38, 240), Color.WHITE);
+        lblAlertaLimpeza.setVisible(false);
 
         manut = new JLabel("", SwingConstants.CENTER);
         manut.setFont(new Font("Segoe UI", Font.BOLD, 22));
@@ -280,9 +300,15 @@ public class Quadrado extends javax.swing.JPanel {
         gbc.insets = new Insets(4, 0, 0, 0);
         p2.add(lblAuto, gbc);
 
+        gbc.gridy = 3;
+        gbc.weighty = 0;
+        gbc.insets = new Insets(4, 0, 0, 0);
+        p2.add(lblAlertaLimpeza, gbc);
+
         add(p2, BorderLayout.CENTER);
     }
 
+    private javax.swing.JLabel lblAlertaLimpeza;
     private javax.swing.JLabel lblAuto;
     private javax.swing.JLabel lblPortaoManual;
     private javax.swing.JLabel manut;
