@@ -531,6 +531,7 @@ public class TelaLogin extends javax.swing.JFrame {
         }
 
         LoggingInitializer.init();
+        com.motelinteligente.service.ErroRemotoService.instalarCapturaGlobal();
 
         final String[] arguments = args;
         final boolean isAuto = isAfterUpdate;

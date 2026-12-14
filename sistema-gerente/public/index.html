@@ -60,6 +60,11 @@
                 <div class="kpi-val" id="kpiMrr">R$ 0,00</div>
                 <div class="kpi-sub">Mensalidades pagantes</div>
             </div>
+            <div class="kpi-card kpi-clickable" id="kpiErrosCard" style="border-left-color: var(--red);" onclick="trocarAba('erros')">
+                <div class="kpi-label">Erros em Aberto</div>
+                <div class="kpi-val" id="kpiErros">0</div>
+                <div class="kpi-sub" id="kpiErrosSub">Todas as unidades</div>
+            </div>
         </div>
 
         <div class="panel">
@@ -75,14 +80,41 @@
                             <th class="text-center">Status</th>
                             <th class="text-center">Versão</th>
                             <th class="text-center">Último Backup</th>
+                            <th class="text-center">Erros</th>
                             <th class="text-center">Mensalidade</th>
                             <th class="text-right">Ações</th>
                         </tr>
                     </thead>
                     <tbody id="tbodyResumo">
-                        <tr><td colspan="6" class="text-center" style="padding:36px;color:var(--muted);">Consultando bancos remotos...</td></tr>
+                        <tr><td colspan="7" class="text-center" style="padding:36px;color:var(--muted);">Consultando bancos remotos...</td></tr>
                     </tbody>
                 </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA CENTRAL DE ERROS ==================== -->
+    <section id="pane-erros" class="pane hidden">
+        <div class="panel">
+            <div class="panel-head" style="flex-wrap:wrap;gap:10px;">
+                <div>
+                    <h3>🚨 Central de Erros — Todas as Unidades</h3>
+                    <small style="color:var(--muted);" id="lblErrosResumo">Erros capturados automaticamente pelos sistemas (v1.1.48+)</small>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <select id="filtroErroUnidade" class="err-input" onchange="carregarErrosGlobais()">
+                        <option value="">Todas as unidades</option>
+                    </select>
+                    <input type="text" id="filtroErroBusca" class="err-input" placeholder="Buscar mensagem ou classe..." oninput="renderizarListaErrosGlobais()">
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;color:var(--muted);cursor:pointer;">
+                        <input type="checkbox" id="chkMostrarResolvidos" onchange="carregarErrosGlobais()">
+                        Mostrar resolvidos
+                    </label>
+                    <button class="btn btn-sm btn-primary" onclick="carregarErrosGlobais()">↻ Atualizar</button>
+                </div>
+            </div>
+            <div id="listaErrosGlobais" style="padding:14px 16px;">
+                <div class="empty-state">Clique em Atualizar para consultar os erros...</div>
             </div>
         </div>
     </section>

@@ -1,6 +1,8 @@
 let dashboardData = null;
-let abaAtiva = 'resumo'; // 'resumo' | 'config' | 'unit:<id>'
+let abaAtiva = 'resumo'; // 'resumo' | 'erros' | 'config' | 'unit:<id>'
 let cachePagamentos = {}; // { [id]: { carregando, lista, erro } }
+let cacheErrosUnidade = {}; // { [id]: { carregando, lista, erro, tabelaAusente } }
+let cacheErrosGlobais = { carregando: false, lista: [], erro: null, falhasConexao: [] };
 
 const fmtBRL = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -78,11 +80,16 @@ function badgeVersao(u, ghVer) {
 function renderizarBarraAbas() {
     const bar = document.getElementById('tabsBar');
     const unidades = dashboardData?.unidades || [];
+    const totalErros = Number(dashboardData?.resumo?.totalErrosAbertos) || 0;
+    const pillErros = totalErros > 0 ? `<span class="tab-pill-err">${totalErros}</span>` : '';
 
     let html = `<button class="nav-tab ${abaAtiva === 'resumo' ? 'active' : ''}" onclick="trocarAba('resumo')">📊 Resumo</button>`;
+    html += `<button class="nav-tab ${abaAtiva === 'erros' ? 'active' : ''}" onclick="trocarAba('erros')">🚨 Erros ${pillErros}</button>`;
     for (const u of unidades) {
         const key = 'unit:' + u.id;
-        html += `<button class="nav-tab ${abaAtiva === key ? 'active' : ''}" onclick="trocarAba('${esc(key)}')">${dotUnidade(u)} ${esc(u.nome)}</button>`;
+        const errU = Number(u.errosResumo?.abertos) || 0;
+        const pillU = errU > 0 ? `<span class="tab-pill-err">${errU}</span>` : '';
+        html += `<button class="nav-tab ${abaAtiva === key ? 'active' : ''}" onclick="trocarAba('${esc(key)}')">${dotUnidade(u)} ${esc(u.nome)} ${pillU}</button>`;
     }
     html += `<span class="subbar-spacer"></span>`;
     html += `<button class="nav-tab ${abaAtiva === 'config' ? 'active' : ''}" onclick="trocarAba('config')">⚙ Config</button>`;
@@ -94,15 +101,20 @@ function trocarAba(tab) {
     renderizarBarraAbas();
 
     document.getElementById('pane-resumo').classList.toggle('hidden', tab !== 'resumo');
+    document.getElementById('pane-erros').classList.toggle('hidden', tab !== 'erros');
     document.getElementById('pane-config').classList.toggle('hidden', tab !== 'config');
     document.getElementById('pane-unidade').classList.toggle('hidden', !tab.startsWith('unit:'));
 
     if (tab === 'config') {
         carregarConfig();
+    } else if (tab === 'erros') {
+        popularFiltroUnidadesErro();
+        carregarErrosGlobais();
     } else if (tab.startsWith('unit:')) {
         const id = tab.slice(5);
         renderizarAbaUnidade(id);
         carregarPagamentosUnidade(id);
+        carregarErrosUnidade(id);
     }
 }
 
@@ -147,6 +159,24 @@ function renderizarTudo() {
     document.getElementById('kpiAtrasosSub').textContent = `${r.atrasadas} em atraso • ${r.bloqueadas} bloqueada(s)`;
     document.getElementById('kpiMrr').textContent = fmtBRL(r.mrrEsperado);
 
+    const totalErros = Number(r.totalErrosAbertos) || 0;
+    const uniComErros = Number(r.unidadesComErros) || 0;
+    const kpiErrosEl = document.getElementById('kpiErros');
+    const kpiErrosCard = document.getElementById('kpiErrosCard');
+    if (kpiErrosEl) {
+        kpiErrosEl.textContent = String(totalErros);
+        kpiErrosEl.style.color = totalErros > 0 ? '#f87171' : '#34d399';
+    }
+    if (kpiErrosCard) {
+        kpiErrosCard.style.borderLeftColor = totalErros > 0 ? 'var(--red)' : 'var(--green)';
+    }
+    const kpiErrosSub = document.getElementById('kpiErrosSub');
+    if (kpiErrosSub) {
+        kpiErrosSub.textContent = totalErros > 0
+            ? `${uniComErros} unidade(s) com alerta • clique para ver`
+            : 'Nenhum erro pendente';
+    }
+
     const btnAll = document.getElementById('btnAttTodas');
     if (r.desatualizadas > 0) {
         btnAll.style.display = 'inline-flex';
@@ -171,7 +201,7 @@ function renderizarResumo() {
     const tbody = document.getElementById('tbodyResumo');
 
     if (!unidades.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding:36px;color:var(--muted);">Nenhuma unidade encontrada. Vá em <b>⚙ Config</b> para cadastrar.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding:36px;color:var(--muted);">Nenhuma unidade encontrada. Vá em <b>⚙ Config</b> para cadastrar.</td></tr>';
         return;
     }
 
@@ -184,6 +214,11 @@ function renderizarResumo() {
             ? (t.sincroniaOk ? `<span class="badge badge-green">${backupTxt}</span>` : `<span class="badge badge-red">⚠ Erro</span>`)
             : `<span class="badge badge-slate">${backupTxt}</span>`;
 
+        const errAb = Number(u.errosResumo?.abertos) || 0;
+        const errBadge = errAb > 0
+            ? `<span class="badge badge-red" title="${esc(u.errosResumo?.ultimoErroMsg || '')}" onclick="event.stopPropagation(); abrirErrosDaUnidade('${esc(u.id)}')" style="cursor:pointer;">🚨 ${errAb} erro${errAb > 1 ? 's' : ''}</span>`
+            : `<span class="badge badge-green">✓ 0</span>`;
+
         return `<tr class="row-click" onclick="trocarAba('unit:${esc(u.id)}')">
             <td>
                 <b>${esc(u.nome)}</b><br>
@@ -192,6 +227,7 @@ function renderizarResumo() {
             <td class="text-center">${badgeAppStatus(u)}</td>
             <td class="text-center">${badgeVersao(u, ghVer)}</td>
             <td class="text-center">${backupBadge}</td>
+            <td class="text-center">${errBadge}</td>
             <td class="text-center">
                 ${badgeMensalidade(u.mensalidade)}<br>
                 <small style="color:var(--muted);">${u.isenta ? 'Isenta' : fmtBRL(u.valorMensalidade)} • até ${esc(u.mensalidade.referenteFmt)}</small>
@@ -222,6 +258,7 @@ function renderizarAbaUnidade(id) {
     const mesPadrao = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
 
     const pagCache = cachePagamentos[id] || { carregando: true, lista: [] };
+    const errCache = cacheErrosUnidade[id] || { carregando: true, lista: [] };
 
     pane.innerHTML = `
         <!-- Banner da Unidade -->
@@ -306,6 +343,24 @@ function renderizarAbaUnidade(id) {
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- Bloco 2.5: Erros Recentes da Unidade -->
+        <div class="panel">
+            <div class="panel-head" style="flex-wrap:wrap;gap:8px;">
+                <div>
+                    <h3>🚨 Erros do Sistema • ${esc(u.nome)}</h3>
+                    <small style="color:var(--muted);">Capturados automaticamente em tempo real (v1.1.48+)</small>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn btn-sm" onclick="carregarErrosUnidade('${esc(u.id)}')">↻ Atualizar</button>
+                    <button class="btn btn-sm btn-success" onclick="resolverTodosErrosUnidade('${esc(u.id)}')">✓ Resolver Todos</button>
+                    <button class="btn btn-sm" onclick="limparResolvidosUnidade('${esc(u.id)}')">🗑 Limpar Resolvidos</button>
+                </div>
+            </div>
+            <div id="boxErrosUnidade" style="padding:14px 16px;">
+                ${renderListaErrosHtml(errCache, true)}
             </div>
         </div>
 
@@ -720,6 +775,227 @@ async function sincronizarUiDesktop() {
         const chk = document.getElementById('chkAutoStart');
         if (chk) chk.checked = Boolean(status.enabled);
     } catch (_) {}
+}
+
+// ==================== CENTRAL DE ERROS ====================
+const mapaStacks = {}; // { [key]: textoCompleto }
+
+function popularFiltroUnidadesErro() {
+    const sel = document.getElementById('filtroErroUnidade');
+    if (!sel) return;
+    const atual = sel.value;
+    const unidades = dashboardData?.unidades || [];
+    sel.innerHTML = '<option value="">Todas as unidades</option>' +
+        unidades.map(u => `<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('');
+    if (atual && unidades.some(u => u.id === atual)) {
+        sel.value = atual;
+    }
+}
+
+function abrirErrosDaUnidade(id) {
+    popularFiltroUnidadesErro();
+    const sel = document.getElementById('filtroErroUnidade');
+    if (sel) sel.value = id;
+    trocarAba('erros');
+}
+
+async function carregarErrosGlobais() {
+    const uni = document.getElementById('filtroErroUnidade')?.value || '';
+    const inc = document.getElementById('chkMostrarResolvidos')?.checked ? '1' : '0';
+    cacheErrosGlobais = { carregando: true, lista: [], erro: null, falhasConexao: [] };
+    renderizarListaErrosGlobais();
+
+    try {
+        const qs = new URLSearchParams({ incluirResolvidos: inc });
+        if (uni) qs.set('unidade', uni);
+        const res = await fetch('/api/erros?' + qs.toString());
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro || 'Erro ao buscar logs');
+        cacheErrosGlobais = {
+            carregando: false,
+            lista: data.erros || [],
+            erro: null,
+            falhasConexao: data.falhasConexao || []
+        };
+    } catch (e) {
+        cacheErrosGlobais = { carregando: false, lista: [], erro: e.message, falhasConexao: [] };
+    }
+    renderizarListaErrosGlobais();
+}
+
+function renderizarListaErrosGlobais() {
+    const box = document.getElementById('listaErrosGlobais');
+    const lbl = document.getElementById('lblErrosResumo');
+    if (!box) return;
+
+    const busca = (document.getElementById('filtroErroBusca')?.value || '').trim().toLowerCase();
+    const filtrados = (cacheErrosGlobais.lista || []).filter(e => {
+        if (!busca) return true;
+        const txt = `${e.unidadeNome} ${e.classe_origem} ${e.mensagem} ${e.usuario} ${e.versao_app} ${e.stacktrace || ''}`.toLowerCase();
+        return txt.includes(busca);
+    });
+
+    const abertos = filtrados.filter(e => !e.resolvido).length;
+    if (lbl) {
+        lbl.textContent = cacheErrosGlobais.carregando
+            ? 'Consultando erros nos bancos remotos...'
+            : `${abertos} erro(s) em aberto • ${filtrados.length} exibido(s)`;
+    }
+
+    const avisoFalhas = (cacheErrosGlobais.falhasConexao || []).length > 0
+        ? `<div class="att-status-bar" style="margin-bottom:12px;background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.35);color:#fcd34d;">
+             Não foi possível consultar: ${cacheErrosGlobais.falhasConexao.map(f => esc(f.unidade)).join(', ')}
+           </div>`
+        : '';
+
+    box.innerHTML = avisoFalhas + renderListaErrosHtml({
+        ...cacheErrosGlobais,
+        lista: filtrados
+    }, false);
+}
+
+async function carregarErrosUnidade(id) {
+    cacheErrosUnidade[id] = { carregando: true, lista: [], erro: null, tabelaAusente: false };
+    const box = document.getElementById('boxErrosUnidade');
+    if (box && abaAtiva === 'unit:' + id) {
+        box.innerHTML = renderListaErrosHtml(cacheErrosUnidade[id], true);
+    }
+
+    try {
+        const res = await fetch(`/api/unidades/${encodeURIComponent(id)}/erros?incluirResolvidos=0`);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro);
+        cacheErrosUnidade[id] = {
+            carregando: false,
+            lista: data.erros || [],
+            erro: null,
+            tabelaAusente: Boolean(data.tabelaAusente)
+        };
+    } catch (e) {
+        cacheErrosUnidade[id] = { carregando: false, lista: [], erro: e.message, tabelaAusente: false };
+    }
+
+    const box2 = document.getElementById('boxErrosUnidade');
+    if (box2 && abaAtiva === 'unit:' + id) {
+        box2.innerHTML = renderListaErrosHtml(cacheErrosUnidade[id], true);
+    }
+}
+
+function renderListaErrosHtml(cache, compactoUnidade) {
+    if (cache.carregando) {
+        return '<div class="empty-state" style="padding:26px;">Consultando erros nos bancos remotos...</div>';
+    }
+    if (cache.erro) {
+        return `<div class="empty-state" style="padding:24px;color:#f87171;">Erro ao carregar: ${esc(cache.erro)}</div>`;
+    }
+    if (!cache.lista || !cache.lista.length) {
+        const extra = cache.tabelaAusente
+            ? '<br><small>Esta unidade ainda não recebeu a v1.1.48+ ou nunca registrou erros.</small>'
+            : '';
+        return `<div class="empty-state" style="padding:26px;color:#34d399;">✅ Nenhum erro pendente encontrado.${extra}</div>`;
+    }
+
+    return cache.lista.map(e => {
+        const stackKey = `${e.unidadeId}_${e.id}`;
+        const resumoCopia = `[${e.unidadeNome} | v${e.versao_app || '?'} | ${e.usuario || '?'} | ${fmtDataHora(e.ultima_ocorrencia)} | ${e.ocorrencias}x]\nClasse: ${e.classe_origem || '-'}\nMensagem: ${e.mensagem || '-'}\n${e.stacktrace ? '\nStacktrace:\n' + e.stacktrace : ''}`;
+        mapaStacks[stackKey] = resumoCopia;
+
+        const classeCurta = String(e.classe_origem || 'Desconhecida').replace(/^com\.motelinteligente\./, '');
+        const nivelBadge = e.nivel === 'FATAL'
+            ? '<span class="badge badge-red">FATAL</span>'
+            : '<span class="badge badge-amber">ERROR</span>';
+        const qtdBadge = Number(e.ocorrencias) > 1
+            ? `<span class="badge badge-purple">${e.ocorrencias}x</span>`
+            : '';
+        const uniBadge = !compactoUnidade
+            ? `<span class="badge badge-blue">${esc(e.unidadeNome)}</span>`
+            : '';
+
+        return `<div class="err-card ${e.resolvido ? 'resolvido' : ''}">
+            <div class="err-card-head">
+                <div class="err-meta">
+                    ${uniBadge}
+                    ${nivelBadge}
+                    ${qtdBadge}
+                    ${e.versao_app ? `<span class="badge badge-slate">v${esc(e.versao_app)}</span>` : ''}
+                    <span>👤 ${esc(e.usuario || '—')}</span>
+                    <span>•</span>
+                    <span title="Primeira: ${esc(fmtDataHora(e.primeira_ocorrencia))}">🕒 ${tempoAtras(e.ultima_ocorrencia)} (${fmtDataHora(e.ultima_ocorrencia)})</span>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${e.stacktrace ? `<button class="btn btn-sm" onclick="toggleStackErro('${esc(stackKey)}')">📄 Stacktrace</button>` : ''}
+                    <button class="btn btn-sm" onclick="copiarStackErro('${esc(stackKey)}')" title="Copiar detalhes para enviar/analisar">📋 Copiar</button>
+                    ${e.resolvido
+                        ? `<button class="btn btn-sm" onclick="alternarResolvidoErro('${esc(e.unidadeId)}', ${e.id}, false)">↺ Reabrir</button>`
+                        : `<button class="btn btn-sm btn-success" onclick="alternarResolvidoErro('${esc(e.unidadeId)}', ${e.id}, true)">✓ Resolver</button>`}
+                </div>
+            </div>
+            <div class="err-msg">${esc(e.mensagem)}</div>
+            <div class="err-classe" title="${esc(e.classe_origem || '')}">${esc(classeCurta)}${e.maquina ? ` • PC: ${esc(e.maquina)}` : ''}</div>
+            ${e.stacktrace ? `<pre class="err-stack" id="stack_${esc(stackKey)}">${esc(e.stacktrace)}</pre>` : ''}
+        </div>`;
+    }).join('');
+}
+
+function toggleStackErro(key) {
+    const el = document.getElementById('stack_' + key);
+    if (el) el.classList.toggle('open');
+}
+
+async function copiarStackErro(key) {
+    const txt = mapaStacks[key] || '';
+    if (!txt) return;
+    try {
+        await navigator.clipboard.writeText(txt);
+        toast('Detalhes do erro copiados!', 'ok');
+    } catch (_) {
+        toast('Não foi possível copiar automaticamente.', 'warn');
+    }
+}
+
+async function alternarResolvidoErro(unidadeId, erroId, resolvido) {
+    try {
+        const res = await fetch(`/api/unidades/${encodeURIComponent(unidadeId)}/erros/${erroId}/resolver`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ resolvido })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro);
+        toast(resolvido ? 'Erro marcado como resolvido!' : 'Erro reaberto.', 'ok');
+        if (abaAtiva === 'erros') await carregarErrosGlobais();
+        if (abaAtiva === 'unit:' + unidadeId) await carregarErrosUnidade(unidadeId);
+        carregarDashboard(false);
+    } catch (e) {
+        toast('Erro ao atualizar: ' + e.message, 'err');
+    }
+}
+
+async function resolverTodosErrosUnidade(unidadeId) {
+    if (!confirm('Marcar TODOS os erros em aberto desta unidade como resolvidos?')) return;
+    try {
+        const res = await fetch(`/api/unidades/${encodeURIComponent(unidadeId)}/erros/resolver-todos`, { method: 'POST' });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro);
+        toast(`${data.afetados || 0} erro(s) marcado(s) como resolvido(s)!`, 'ok');
+        await carregarErrosUnidade(unidadeId);
+        carregarDashboard(false);
+    } catch (e) {
+        toast('Falha ao resolver: ' + e.message, 'err');
+    }
+}
+
+async function limparResolvidosUnidade(unidadeId) {
+    if (!confirm('Apagar definitivamente do banco os erros já resolvidos desta unidade?')) return;
+    try {
+        const res = await fetch(`/api/unidades/${encodeURIComponent(unidadeId)}/erros/limpar-resolvidos`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro);
+        toast(`${data.removidos || 0} erro(s) resolvido(s) removido(s).`, 'ok');
+        await carregarErrosUnidade(unidadeId);
+    } catch (e) {
+        toast('Falha ao limpar: ' + e.message, 'err');
+    }
 }
 
 // Atualiza SOMENTE quando o usuário abre a janela (zero polling em segundo plano!)

@@ -333,7 +333,8 @@ async function consultarUnidadeCompleta(u, versaoGithub) {
         ultimaMovimentacao: null,
         caixa: { aberto: false, id: null, abertura: null, entradas: 0, locacoes: 0 },
         quartos: { total: 0, ocupados: 0, livres: 0, limpeza: 0, manutencao: 0, reservados: 0 },
-        faturamentoMes: 0
+        faturamentoMes: 0,
+        errosResumo: { abertos: 0, ultimas24h: 0, ultimoErroEm: null, ultimoErroMsg: null }
     };
 
     let conn = null;
@@ -501,6 +502,31 @@ async function consultarUnidadeCompleta(u, versaoGithub) {
             base.faturamentoMes = (Number(mesRows[0]?.total) || 0) + avMes;
         } catch (_) {}
 
+        // 7. Central de Erros (tabela sistema_erros criada pela v1.1.48+)
+        try {
+            const [errStats] = await conn.query(`
+                SELECT
+                    COALESCE(SUM(CASE WHEN resolvido = 0 THEN 1 ELSE 0 END), 0) AS abertos,
+                    COALESCE(SUM(CASE WHEN resolvido = 0 AND ultima_ocorrencia >= DATE_SUB(NOW(), INTERVAL 24 HOUR) THEN 1 ELSE 0 END), 0) AS ultimas24h,
+                    MAX(CASE WHEN resolvido = 0 THEN ultima_ocorrencia ELSE NULL END) AS ultimo_em
+                FROM sistema_erros
+            `);
+            const abertos = Number(errStats[0]?.abertos) || 0;
+            let ultimoMsg = null;
+            if (abertos > 0) {
+                const [ult] = await conn.query(
+                    'SELECT mensagem FROM sistema_erros WHERE resolvido = 0 ORDER BY ultima_ocorrencia DESC LIMIT 1'
+                );
+                ultimoMsg = ult[0]?.mensagem || null;
+            }
+            base.errosResumo = {
+                abertos,
+                ultimas24h: Number(errStats[0]?.ultimas24h) || 0,
+                ultimoErroEm: errStats[0]?.ultimo_em || null,
+                ultimoErroMsg: ultimoMsg
+            };
+        } catch (_) {}
+
     } catch (err) {
         base.erro = err.message || 'Falha ao conectar no banco remoto';
         base.appStatus = 'offline';
@@ -604,11 +630,16 @@ app.get('/api/dashboard', async (req, res) => {
         let bloqueadasCount = 0;
         let onlineCount = 0;
         let desatualizadasCount = 0;
+        let totalErrosAbertos = 0;
+        let unidadesComErros = 0;
 
         for (const r of resultados) {
             if (!r.isenta && r.mensalidade?.status !== 'ISENTA') mrrEsperado += Number(r.valorMensalidade) || 0;
             if (r.appStatus === 'online') onlineCount++;
             if (r.desatualizado) desatualizadasCount++;
+            const errAb = Number(r.errosResumo?.abertos) || 0;
+            totalErrosAbertos += errAb;
+            if (errAb > 0) unidadesComErros++;
             const st = r.mensalidade?.status;
             if (st === 'EM_DIA' || st === 'ISENTA' || st === 'PROXIMO') emDiaCount++;
             else if (st === 'BLOQUEADO') { bloqueadasCount++; atrasadasCount++; }
@@ -633,7 +664,9 @@ app.get('/api/dashboard', async (req, res) => {
                 mrrEsperado,
                 emDia: emDiaCount,
                 atrasadas: atrasadasCount,
-                bloqueadas: bloqueadasCount
+                bloqueadas: bloqueadasCount,
+                totalErrosAbertos,
+                unidadesComErros
             },
             unidades: resultados
         });
@@ -877,6 +910,141 @@ app.delete('/api/unidades/:id/pagamentos/:pid', async (req, res) => {
         try { await despacharComandoRemoto(unidade.filial, 'revalidar_licenca'); } catch (_) {}
         res.json({ ok: true });
     } catch (e) {
+        res.status(500).json({ ok: false, erro: e.message });
+    } finally {
+        if (conn) try { await conn.end(); } catch (_) {}
+    }
+});
+
+// ==================== CENTRAL DE ERROS (sistema_erros) ====================
+async function buscarErrosDaUnidade(unidade, incluirResolvidos = false, limit = 80) {
+    let conn = null;
+    try {
+        conn = await abrirConexaoUnidade(unidade);
+        const where = incluirResolvidos ? '' : 'WHERE resolvido = 0';
+        const lim = Math.min(Math.max(Number(limit) || 80, 1), 200);
+        const [rows] = await conn.query(
+            `SELECT id, nivel, versao_app, usuario, maquina, classe_origem, mensagem, stacktrace,
+                    ocorrencias, primeira_ocorrencia, ultima_ocorrencia, resolvido, resolvido_em
+             FROM sistema_erros
+             ${where}
+             ORDER BY resolvido ASC, ultima_ocorrencia DESC
+             LIMIT ?`,
+            [lim]
+        );
+        return {
+            ok: true,
+            erros: rows.map(r => ({
+                ...r,
+                resolvido: Boolean(r.resolvido),
+                unidadeId: unidade.id,
+                unidadeNome: unidade.nome,
+                filial: unidade.filial
+            }))
+        };
+    } catch (e) {
+        // Tabela ainda não existe na unidade (versão < 1.1.48 ou nenhum erro registrado)
+        if (String(e.message || '').includes("doesn't exist") || e.errno === 1146) {
+            return { ok: true, erros: [], tabelaAusente: true };
+        }
+        return { ok: false, erros: [], erro: e.message };
+    } finally {
+        if (conn) try { await conn.end(); } catch (_) {}
+    }
+}
+
+app.get('/api/erros', async (req, res) => {
+    try {
+        const incluirResolvidos = req.query.incluirResolvidos === '1' || req.query.incluirResolvidos === 'true';
+        const filtroUnidade = String(req.query.unidade || '').trim();
+        const unidades = lerUnidades().filter(u => !filtroUnidade || u.id === filtroUnidade);
+
+        const resultados = await Promise.all(
+            unidades.map(u => buscarErrosDaUnidade(u, incluirResolvidos, 100))
+        );
+
+        const todos = [];
+        const falhasConexao = [];
+        for (let i = 0; i < resultados.length; i++) {
+            const r = resultados[i];
+            if (r.ok) {
+                todos.push(...r.erros);
+            } else {
+                falhasConexao.push({ unidade: unidades[i].nome, erro: r.erro });
+            }
+        }
+
+        todos.sort((a, b) => {
+            if (a.resolvido !== b.resolvido) return a.resolvido ? 1 : -1;
+            return new Date(b.ultima_ocorrencia).getTime() - new Date(a.ultima_ocorrencia).getTime();
+        });
+
+        const totalAbertos = todos.filter(e => !e.resolvido).length;
+        res.json({ ok: true, totalAbertos, erros: todos.slice(0, 200), falhasConexao });
+    } catch (e) {
+        res.status(500).json({ ok: false, erro: e.message });
+    }
+});
+
+app.get('/api/unidades/:id/erros', async (req, res) => {
+    const unidade = lerUnidades().find(u => u.id === req.params.id);
+    if (!unidade) return res.status(404).json({ ok: false, erro: 'Unidade não encontrada.' });
+    const incluirResolvidos = req.query.incluirResolvidos === '1' || req.query.incluirResolvidos === 'true';
+    const r = await buscarErrosDaUnidade(unidade, incluirResolvidos, 80);
+    if (!r.ok) return res.status(500).json({ ok: false, erro: r.erro });
+    res.json({ ok: true, erros: r.erros, tabelaAusente: Boolean(r.tabelaAusente) });
+});
+
+app.post('/api/unidades/:id/erros/:eid/resolver', async (req, res) => {
+    const unidade = lerUnidades().find(u => u.id === req.params.id);
+    if (!unidade) return res.status(404).json({ ok: false, erro: 'Unidade não encontrada.' });
+    const resolvido = req.body?.resolvido === false ? 0 : 1;
+
+    let conn = null;
+    try {
+        conn = await abrirConexaoUnidade(unidade);
+        await conn.query(
+            `UPDATE sistema_erros
+             SET resolvido = ?, resolvido_em = ${resolvido ? 'NOW()' : 'NULL'}
+             WHERE id = ?`,
+            [resolvido, Number(req.params.eid)]
+        );
+        res.json({ ok: true, resolvido: Boolean(resolvido) });
+    } catch (e) {
+        res.status(500).json({ ok: false, erro: e.message });
+    } finally {
+        if (conn) try { await conn.end(); } catch (_) {}
+    }
+});
+
+app.post('/api/unidades/:id/erros/resolver-todos', async (req, res) => {
+    const unidade = lerUnidades().find(u => u.id === req.params.id);
+    if (!unidade) return res.status(404).json({ ok: false, erro: 'Unidade não encontrada.' });
+
+    let conn = null;
+    try {
+        conn = await abrirConexaoUnidade(unidade);
+        const [r] = await conn.query('UPDATE sistema_erros SET resolvido = 1, resolvido_em = NOW() WHERE resolvido = 0');
+        res.json({ ok: true, afetados: r.affectedRows || 0 });
+    } catch (e) {
+        if (e.errno === 1146) return res.json({ ok: true, afetados: 0 });
+        res.status(500).json({ ok: false, erro: e.message });
+    } finally {
+        if (conn) try { await conn.end(); } catch (_) {}
+    }
+});
+
+app.delete('/api/unidades/:id/erros/limpar-resolvidos', async (req, res) => {
+    const unidade = lerUnidades().find(u => u.id === req.params.id);
+    if (!unidade) return res.status(404).json({ ok: false, erro: 'Unidade não encontrada.' });
+
+    let conn = null;
+    try {
+        conn = await abrirConexaoUnidade(unidade);
+        const [r] = await conn.query('DELETE FROM sistema_erros WHERE resolvido = 1');
+        res.json({ ok: true, removidos: r.affectedRows || 0 });
+    } catch (e) {
+        if (e.errno === 1146) return res.json({ ok: true, removidos: 0 });
         res.status(500).json({ ok: false, erro: e.message });
     } finally {
         if (conn) try { await conn.end(); } catch (_) {}

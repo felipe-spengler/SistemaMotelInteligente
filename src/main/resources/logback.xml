@@ -20,13 +20,17 @@
         </encoder>
     </appender>
 
+    <appender name="REMOTO_ERROR" class="com.motelinteligente.dados.RemotoErrorAppender" />
+
     <logger name="com.motelinteligente" level="DEBUG" additivity="false">
         <appender-ref ref="STDOUT" />
         <appender-ref ref="FILE_HTML" />
+        <appender-ref ref="REMOTO_ERROR" />
     </logger>
 
     <root level="INFO">
         <appender-ref ref="STDOUT" />
         <appender-ref ref="FILE_HTML" />
+        <appender-ref ref="REMOTO_ERROR" />
     </root>
 </configuration>
