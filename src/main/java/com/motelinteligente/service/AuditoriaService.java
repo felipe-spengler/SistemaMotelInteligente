@@ -25,6 +25,7 @@ public class AuditoriaService {
     });
 
     private static volatile boolean tabelaGarantida = false;
+    private static volatile boolean tabelaRemotaGarantida = false;
 
     private static final String SQL_CREATE_TABLE =
             "CREATE TABLE IF NOT EXISTS auditoria_eventos (" +
@@ -42,6 +43,22 @@ public class AuditoriaService {
             "  INDEX idx_aud_tipo (tipo)," +
             "  INDEX idx_aud_usuario (usuario)" +
             ") ENGINE=InnoDB";
+
+    public static void garantirTabelaNaConexao(Connection conn) throws java.sql.SQLException {
+        try (Statement st = conn.createStatement()) {
+            st.executeUpdate(SQL_CREATE_TABLE);
+        }
+    }
+
+    private static void garantirTabelaRemota() {
+        if (tabelaRemotaGarantida) return;
+        try (Connection rem = com.motelinteligente.dados.ConexaoRemota.getConnection()) {
+            garantirTabelaNaConexao(rem);
+            tabelaRemotaGarantida = true;
+        } catch (Exception e) {
+            logger.debug("[AUDITORIA] Remoto indisponível ao garantir tabela (tentará depois): {}", e.getMessage());
+        }
+    }
 
     public static void registrar(String tipo, String severidade, Integer numeroQuarto, Integer idLocacao, double valor, String detalhes) {
         final String usuario;
@@ -61,6 +78,7 @@ public class AuditoriaService {
         final String detLimpo = truncar(detalhes, 390);
 
         EXECUTOR.submit(() -> {
+            garantirTabelaRemota();
             try (Connection conn = new fazconexao().conectar()) {
                 if (conn == null) return;
                 if (!tabelaGarantida) {

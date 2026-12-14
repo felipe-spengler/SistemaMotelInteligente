@@ -668,6 +668,9 @@ public class TelaSistemaModerno extends JFrame {
 
         Files.write(updaterScriptPath, scriptContent.toString().getBytes(StandardCharsets.UTF_8));
         
+        // Libera a trava de instância única antes de disparar o atualizador e encerrar este processo
+        com.motelinteligente.service.InstanciaUnicaService.liberar();
+
         new ProcessBuilder("cmd", "/c", "start", "/b", updaterScriptPath.toString())
                 .directory(logsDirectory.toFile())
                 .start();

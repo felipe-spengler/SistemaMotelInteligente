@@ -2606,7 +2606,29 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
             try { statusConexaoTimer.cancel(); } catch (Exception e) { logger.error("Erro ao cancelar statusConexaoTimer", e); }
         }
         this.dispose();
-        new TelaLogin().setVisible(true);
+
+        // Fecha janelas secundárias da sessão encerrada e evita abrir TelaLogin duplicada
+        TelaLogin loginExistente = null;
+        for (java.awt.Window w : java.awt.Window.getWindows()) {
+            if (w == null || w == this || !w.isDisplayable()) {
+                continue;
+            }
+            if (w instanceof TelaLogin tl) {
+                if (loginExistente == null) {
+                    loginExistente = tl;
+                } else {
+                    tl.dispose();
+                }
+            } else {
+                w.dispose();
+            }
+        }
+
+        if (loginExistente != null) {
+            com.motelinteligente.service.InstanciaUnicaService.focarJanela(loginExistente);
+        } else {
+            new TelaLogin().setVisible(true);
+        }
     }
 
     private void menuReservasActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_menuReservasActionPerformed
@@ -3056,11 +3078,18 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         }
         if (quartoEmFoco > 0) {
             CarregaQuarto q = CacheDados.getInstancia().getCacheQuarto().get(quartoEmFoco);
-            if (q != null && ("livre".equalsIgnoreCase(q.getStatusQuarto()) || "manutencao".equalsIgnoreCase(q.getStatusQuarto()))) {
-                String stLabel = "manutencao".equalsIgnoreCase(q.getStatusQuarto()) ? "MANUTENÇÃO (luzes ligadas)" : "LIVRE";
-                com.motelinteligente.service.AuditoriaService.registrar(
-                        "PORTAO_MANUAL_SEM_LOCACAO", "ALTA", quartoEmFoco, null, 0.0,
-                        "Portão da Suíte " + quartoEmFoco + " acionado manualmente na recepção enquanto estava em " + stLabel + ".");
+            if (q != null) {
+                String st = q.getStatusQuarto() != null ? q.getStatusQuarto().toLowerCase() : "";
+                if ("livre".equals(st) || "manutencao".equals(st)) {
+                    String stLabel = "manutencao".equals(st) ? "MANUTENÇÃO (luzes ligadas)" : "LIVRE";
+                    com.motelinteligente.service.AuditoriaService.registrar(
+                            "PORTAO_MANUAL_SEM_LOCACAO", "ALTA", quartoEmFoco, null, 0.0,
+                            "Portão da Suíte " + quartoEmFoco + " acionado manualmente na recepção enquanto estava em " + stLabel + ".");
+                } else if ("limpeza".equals(st)) {
+                    com.motelinteligente.service.AuditoriaService.registrar(
+                            "PORTAO_MANUAL_LIMPEZA", "MEDIA", quartoEmFoco, null, 0.0,
+                            "Portão da Suíte " + quartoEmFoco + " acionado manualmente na recepção enquanto estava em LIMPEZA.");
+                }
             }
         }
         SwingUtilities.invokeLater(() -> {

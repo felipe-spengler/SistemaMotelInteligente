@@ -289,12 +289,18 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                     default -> {
                         int numQ = Integer.parseInt(numero);
                         CarregaQuarto qCache = CacheDados.getInstancia().getCacheQuarto().get(numQ);
-                        if (qCache != null && ("livre".equalsIgnoreCase(qCache.getStatusQuarto())
-                                || "manutencao".equalsIgnoreCase(qCache.getStatusQuarto()))) {
-                            String stLabel = "manutencao".equalsIgnoreCase(qCache.getStatusQuarto()) ? "MANUTENÇÃO" : "LIVRE";
-                            com.motelinteligente.service.AuditoriaService.registrar(
-                                    "PORTAO_MANUAL_SEM_LOCACAO", "ALTA", numQ, null, 0.0,
-                                    "Portão da Suíte " + numQ + " acionado remotamente (Site/MQTT) enquanto estava em " + stLabel + ".");
+                        if (qCache != null) {
+                            String st = qCache.getStatusQuarto() != null ? qCache.getStatusQuarto().toLowerCase() : "";
+                            if ("livre".equals(st) || "manutencao".equals(st)) {
+                                String stLabel = "manutencao".equals(st) ? "MANUTENÇÃO" : "LIVRE";
+                                com.motelinteligente.service.AuditoriaService.registrar(
+                                        "PORTAO_MANUAL_SEM_LOCACAO", "ALTA", numQ, null, 0.0,
+                                        "Portão da Suíte " + numQ + " acionado remotamente (Site/MQTT) enquanto estava em " + stLabel + ".");
+                            } else if ("limpeza".equals(st)) {
+                                com.motelinteligente.service.AuditoriaService.registrar(
+                                        "PORTAO_MANUAL_LIMPEZA", "MEDIA", numQ, null, 0.0,
+                                        "Portão da Suíte " + numQ + " acionado remotamente (Site/MQTT) enquanto estava em LIMPEZA.");
+                            }
                         }
                         new ConectaArduino(numQ);
                     }

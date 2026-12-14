@@ -169,6 +169,42 @@ public class fquartos {
         return null;
     }
 
+    /**
+     * Busca a próxima reserva ativa/programada para o quarto (a partir de 2h atrás até o futuro).
+     * Retorna uma descrição formatada se existir reserva, ou null caso não haja.
+     */
+    public String getResumoReservaAtiva(int numQuarto) {
+        String sql = "SELECT data_entrada, horario_entrada, valor_pago, observacao " +
+                     "FROM reservas " +
+                     "WHERE CAST(numero_quarto AS UNSIGNED) = ? " +
+                     "  AND TIMESTAMP(data_entrada, horario_entrada) >= DATE_SUB(NOW(), INTERVAL 2 HOUR) " +
+                     "ORDER BY data_entrada ASC, horario_entrada ASC LIMIT 1";
+        try (Connection link = conexao.conectar(); PreparedStatement ps = link.prepareStatement(sql)) {
+            ps.setInt(1, numQuarto);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    String data = rs.getString("data_entrada");
+                    String hora = rs.getString("horario_entrada");
+                    String pago = rs.getString("valor_pago");
+                    String obs = rs.getString("observacao");
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("Data/Hora: ").append(data != null ? data : "—")
+                      .append(" às ").append(hora != null ? hora : "—");
+                    if (pago != null && !pago.trim().isEmpty()) {
+                        sb.append("\nValor pago: R$ ").append(pago);
+                    }
+                    if (obs != null && !obs.trim().isEmpty()) {
+                        sb.append("\nObservação: ").append(obs);
+                    }
+                    return sb.toString();
+                }
+            }
+        } catch (SQLException e) {
+            logger.debug("Erro ao consultar reserva ativa do quarto {}: {}", numQuarto, e.getMessage());
+        }
+        return null;
+    }
+
     public PeriodoQuarto getPeriodoAtual(int num) {
         try (Connection link = conexao.conectar()) {
             String pLoc = null;

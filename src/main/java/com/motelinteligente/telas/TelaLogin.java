@@ -179,7 +179,7 @@ public class TelaLogin extends javax.swing.JFrame {
     }
 
     private void initComponents() {
-        setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+        setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
         setTitle("Motel Inteligente - Acesso ao Sistema");
         setResizable(false);
 
@@ -446,13 +446,32 @@ public class TelaLogin extends javax.swing.JFrame {
                     configuracoes.setFlagSistemaSpring(true);
                 }
 
-                // Abrir diretamente a tela principal
+                // Abrir diretamente a tela principal (garantindo que não haja outra TelaPrincipal aberta na mesma JVM)
                 try {
-                    TelaPrincipal tela = new TelaPrincipal();
-                    tela.setVisible(true);
+                    TelaPrincipal existente = null;
+                    for (Window w : Window.getWindows()) {
+                        if (w instanceof TelaPrincipal tp && tp.isDisplayable()) {
+                            existente = tp;
+                            break;
+                        }
+                    }
 
-                    // Fechar a tela de login
+                    final TelaPrincipal tela;
+                    if (existente != null) {
+                        tela = existente;
+                        com.motelinteligente.service.InstanciaUnicaService.focarJanela(tela);
+                    } else {
+                        tela = new TelaPrincipal();
+                        tela.setVisible(true);
+                    }
+
+                    // Fechar a tela de login (e qualquer outra TelaLogin residual)
                     dispose();
+                    for (Window w : Window.getWindows()) {
+                        if (w instanceof TelaLogin tl && tl != this && tl.isDisplayable()) {
+                            tl.dispose();
+                        }
+                    }
 
                     // Salvar sessão para caso de atualização automática
                     configuracoes.setSenhaTemporaria(texto_senha);
@@ -493,22 +512,31 @@ public class TelaLogin extends javax.swing.JFrame {
      * @param args the command line arguments
      */
     public static void main(String args[]) throws IOException {
-        LoggingInitializer.init();
+        boolean isAfterUpdate = false;
+        if (args != null) {
+            for (String arg : args) {
+                if ("--after-update".equals(arg)) {
+                    isAfterUpdate = true;
+                    break;
+                }
+            }
+        }
+
         aplicarTemaModernoGlobal();
 
+        // Bloqueia segunda instância ANTES de inicializar logs, conexões, Arduino ou telas
+        if (!com.motelinteligente.service.InstanciaUnicaService.adquirirOuFocarExistente(isAfterUpdate)) {
+            System.exit(0);
+            return;
+        }
+
+        LoggingInitializer.init();
+
         final String[] arguments = args;
+        final boolean isAuto = isAfterUpdate;
         java.awt.EventQueue.invokeLater(() -> {
             try {
                 TelaLogin login = new TelaLogin();
-
-                boolean isAuto = false;
-                if (arguments != null) {
-                    for (String arg : arguments) {
-                        if ("--after-update".equals(arg)) {
-                            isAuto = true;
-                        }
-                    }
-                }
 
                 if (!isAuto) {
                     login.setVisible(true);

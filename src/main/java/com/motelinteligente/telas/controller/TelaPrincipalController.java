@@ -669,8 +669,41 @@ public class TelaPrincipalController {
         return true;
     }
 
+    private boolean confirmarSeQuartoReservado(int quartoEmFoco, String acao) {
+        CarregaQuarto qCache = CacheDados.getInstancia().getCacheQuarto().get(quartoEmFoco);
+        boolean estaReservado = qCache != null && "reservado".equalsIgnoreCase(qCache.getStatusQuarto());
+        String resumoReserva = new fquartos().getResumoReservaAtiva(quartoEmFoco);
+
+        if (estaReservado || resumoReserva != null) {
+            StringBuilder msg = new StringBuilder();
+            msg.append("ATENÇÃO: A Suíte ").append(quartoEmFoco).append(" possui uma RESERVA ativa!\n\n");
+            if (resumoReserva != null) {
+                msg.append(resumoReserva).append("\n\n");
+            } else {
+                msg.append("O quarto está marcado como RESERVADO no painel.\n\n");
+            }
+            msg.append("Tem certeza que deseja alterar esta suíte para \"").append(acao).append("\" mesmo assim?");
+
+            int resp = JOptionPane.showConfirmDialog(
+                    null,
+                    msg.toString(),
+                    "Aviso de Reserva Ativa - Suíte " + quartoEmFoco,
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (resp != JOptionPane.YES_OPTION) {
+                return false;
+            }
+            com.motelinteligente.service.AuditoriaService.registrar(
+                    "LIBERACAO_QUARTO_RESERVADO", "MEDIA", quartoEmFoco, null, 0.0,
+                    "Suíte " + quartoEmFoco + " alterada para '" + acao + "' mesmo com reserva ativa."
+                    + (resumoReserva != null ? " (" + resumoReserva.replace("\n", " | ") + ")" : ""));
+        }
+        return true;
+    }
+
     public void colocarLivre(int quartoEmFoco) {
-        if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "livre")) {
+        if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "livre")
+                && confirmarSeQuartoReservado(quartoEmFoco, "livre")) {
             mudaStatusNaCache(quartoEmFoco, "livre", null);
             view.mostraQuartos();
             new SwingWorker<Void, Void>() {
@@ -688,7 +721,8 @@ public class TelaPrincipalController {
     }
 
     public void colocarManutencao(int quartoEmFoco) {
-        if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "manutenção")) {
+        if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "manutenção")
+                && confirmarSeQuartoReservado(quartoEmFoco, "manutenção")) {
             mudaStatusNaCache(quartoEmFoco, "manutencao", null);
             com.motelinteligente.dados.configGlobal.getInstance().setMudanca(true);
             com.motelinteligente.service.AuditoriaService.registrar(

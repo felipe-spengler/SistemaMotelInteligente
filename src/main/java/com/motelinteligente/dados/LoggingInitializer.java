@@ -86,9 +86,11 @@ public class LoggingInitializer {
 
                 String nomeLower = arquivo.getFileName().toString().toLowerCase(Locale.ROOT);
 
-                // Proteção explícita: nunca excluir arquivos de configuração ou mídia
+                // Proteção explícita: nunca excluir arquivos de configuração, mídia ou trava de instância
                 if (nomeLower.equals("application.properties")
                         || nomeLower.endsWith(".properties")
+                        || nomeLower.endsWith(".lock")
+                        || nomeLower.endsWith(".port")
                         || nomeLower.endsWith(".jpg")
                         || nomeLower.endsWith(".jpeg")
                         || nomeLower.endsWith(".png")

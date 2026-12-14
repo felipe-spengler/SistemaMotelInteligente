@@ -174,6 +174,7 @@ public class TelaSistema extends JFrame {
                     publish("Download concluído");
 
                     publish("Aguardando finalização do processo para atualizar os arquivos...");
+                    com.motelinteligente.service.InstanciaUnicaService.liberar();
                     startUpdaterScript(localExes, tempDownloadPath);
                     Thread.sleep(1000);
                     System.exit(0);

@@ -575,6 +575,13 @@ public class EncerraQuartoController {
 
             int n = statement.executeUpdate();
             if (n != 0) {
+                long minPermanencia = 0;
+                try {
+                    minPermanencia = Math.max(0, (Timestamp.valueOf(horaSaida).getTime() - Timestamp.valueOf(horaEntrada).getTime()) / 60000L);
+                } catch (Exception ignored) {}
+                com.motelinteligente.service.AuditoriaService.registrar(
+                        "DESISTENCIA", minPermanencia >= 10 ? "ALTA" : "MEDIA", numeroDoQuarto, idLocacao, 0.0,
+                        "Desistência na Suíte " + numeroDoQuarto + " após " + minPermanencia + " min. Motivo: " + (motivo != null ? motivo : "não informado"));
                 excluiDaRegistraLocado();
                 mudaStatusNaCache(numeroDoQuarto, "limpeza");
                 cache.getCacheOcupado().remove(numeroDoQuarto);

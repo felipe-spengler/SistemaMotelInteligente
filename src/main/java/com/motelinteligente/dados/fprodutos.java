@@ -24,32 +24,44 @@ public class fprodutos {
     private static final Logger logger = LoggerFactory.getLogger(fprodutos.class);
     private static volatile boolean estruturaEstoqueGarantida = false;
 
+    public static void garantirEstruturaEstoqueNaConexao(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN codigo_barras VARCHAR(40) DEFAULT NULL"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN preco_custo DECIMAL(10,2) DEFAULT 0.00"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN estoque_minimo INT DEFAULT 0"); } catch (SQLException ignored) {}
+            st.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS estoque_movimentacoes (" +
+                "  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY," +
+                "  data_hora TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP," +
+                "  idproduto INT NOT NULL," +
+                "  descricao_produto VARCHAR(150) DEFAULT NULL," +
+                "  tipo VARCHAR(30) NOT NULL," +
+                "  quantidade INT NOT NULL," +
+                "  estoque_anterior INT DEFAULT NULL," +
+                "  estoque_novo INT DEFAULT NULL," +
+                "  custo_unitario DECIMAL(10,2) DEFAULT 0.00," +
+                "  fornecedor VARCHAR(120) DEFAULT NULL," +
+                "  observacao VARCHAR(255) DEFAULT NULL," +
+                "  usuario VARCHAR(100) DEFAULT NULL," +
+                "  INDEX idx_est_mov_data (data_hora)," +
+                "  INDEX idx_est_mov_prod (idproduto)" +
+                ") ENGINE=InnoDB"
+            );
+        }
+    }
+
     public static void garantirEstruturaEstoque() {
         if (estruturaEstoqueGarantida) return;
         synchronized (fprodutos.class) {
             if (estruturaEstoqueGarantida) return;
-            try (Connection link = new fazconexao().conectar(); Statement st = link.createStatement()) {
-                try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN codigo_barras VARCHAR(40) DEFAULT NULL"); } catch (SQLException ignored) {}
-                try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN preco_custo DECIMAL(10,2) DEFAULT 0.00"); } catch (SQLException ignored) {}
-                try { st.executeUpdate("ALTER TABLE produtos ADD COLUMN estoque_minimo INT DEFAULT 0"); } catch (SQLException ignored) {}
-                st.executeUpdate(
-                    "CREATE TABLE IF NOT EXISTS estoque_movimentacoes (" +
-                    "  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY," +
-                    "  data_hora TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP," +
-                    "  idproduto INT NOT NULL," +
-                    "  descricao_produto VARCHAR(150) DEFAULT NULL," +
-                    "  tipo VARCHAR(30) NOT NULL," +
-                    "  quantidade INT NOT NULL," +
-                    "  estoque_anterior INT DEFAULT NULL," +
-                    "  estoque_novo INT DEFAULT NULL," +
-                    "  custo_unitario DECIMAL(10,2) DEFAULT 0.00," +
-                    "  fornecedor VARCHAR(120) DEFAULT NULL," +
-                    "  observacao VARCHAR(255) DEFAULT NULL," +
-                    "  usuario VARCHAR(100) DEFAULT NULL," +
-                    "  INDEX idx_est_mov_data (data_hora)," +
-                    "  INDEX idx_est_mov_prod (idproduto)" +
-                    ") ENGINE=InnoDB"
-                );
+            try (Connection link = new fazconexao().conectar()) {
+                garantirEstruturaEstoqueNaConexao(link);
+                // Garante estrutura também no banco remoto em background (para o site Estoque.php enxergar na hora)
+                new Thread(() -> {
+                    try (Connection rem = ConexaoRemota.getConnection()) {
+                        garantirEstruturaEstoqueNaConexao(rem);
+                    } catch (Exception ignored) {}
+                }, "EstoqueSchemaRemoto").start();
                 estruturaEstoqueGarantida = true;
             } catch (Exception e) {
                 logger.warn("[ESTOQUE] Falha ao garantir estrutura de estoque/código de barras: {}", e.getMessage());
