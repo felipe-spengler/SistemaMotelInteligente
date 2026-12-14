@@ -125,7 +125,7 @@ async function carregarDashboard(manual = false) {
     btn.textContent = '↻ Consultando...';
 
     try {
-        const res = await fetch('/api/dashboard');
+        const res = await fetch(manual ? '/api/dashboard?force=1' : '/api/dashboard');
         const data = await res.json();
         if (!data.ok) throw new Error(data.erro || 'Erro desconhecido');
         dashboardData = data;

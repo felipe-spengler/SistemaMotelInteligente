@@ -579,6 +579,11 @@ public class TelaSistemaModerno extends JFrame {
         }
     }
 
+    private static String psQuote(String valor) {
+        if (valor == null) return "''";
+        return "'" + valor.replace("'", "''") + "'";
+    }
+
     private void startUpdaterScript(List<Path> oldApps, Path newApp) throws IOException {
         // SALVA A SESSÃO ATUAL ANTES DE FECHAR PARA O AUTO-LOGIN FUNCIONAR
         salvarSessaoAtual();
@@ -588,93 +593,151 @@ public class TelaSistemaModerno extends JFrame {
             Files.createDirectories(logsDirectory);
         }
 
-        Path updaterScriptPath = logsDirectory.resolve("updater.bat");
-        Path newAppInLogs = logsDirectory.resolve(newApp.getFileName());
+        Path updaterScriptPath = logsDirectory.resolve("updater.ps1");
+        Path newAppInLogs = logsDirectory.resolve(newApp.getFileName()).toAbsolutePath().normalize();
+        Path newAppNorm = newApp.toAbsolutePath().normalize();
 
-        if (!newApp.toAbsolutePath().normalize().equals(newAppInLogs.toAbsolutePath().normalize())) {
-            Files.copy(newApp, newAppInLogs, StandardCopyOption.REPLACE_EXISTING);
+        if (!newAppNorm.equals(newAppInLogs)) {
+            Files.copy(newAppNorm, newAppInLogs, StandardCopyOption.REPLACE_EXISTING);
         }
 
         long pid = ProcessHandle.current().pid();
+        long expectedSize = Files.size(newAppInLogs);
+        Path targetDir = oldApps.get(0).toAbsolutePath().normalize().getParent();
+        Path targetPath = targetDir.resolve(newAppInLogs.getFileName()).toAbsolutePath().normalize();
+        Path logFilePath = logsDirectory.resolve("update_log.txt").toAbsolutePath().normalize();
 
-        StringBuilder scriptContent = new StringBuilder();
-        scriptContent.append("@echo off\n")
-                .append("setlocal enabledelayedexpansion\n\n")
-                .append("set LOG_FILE=update_log.txt\n")
-                .append("echo ======================================== > \"!LOG_FILE!\"\n")
-                .append("echo [%%DATE%% %%TIME%%] Iniciando processo de atualizacao... >> \"!LOG_FILE!\"\n\n")
-                .append("echo Aguardando encerramento natural do processo original... >> \"!LOG_FILE!\"\n")
-                .append("timeout /t 3 >nul\n\n")
-                .append("echo Forcando encerramento do PID ").append(pid).append(" e processos MotelInteligente... >> \"!LOG_FILE!\"\n")
-                .append("taskkill /F /PID ").append(pid).append(" /T >> \"!LOG_FILE!\" 2>&1\n")
-                .append("taskkill /F /IM \"MotelInteligente*\" /T >> \"!LOG_FILE!\" 2>&1\n")
-                .append("timeout /t 2 >nul\n\n");
-
+        StringBuilder ps = new StringBuilder();
+        ps.append("$ErrorActionPreference = 'Continue'\n");
+        ps.append("$logFile = ").append(psQuote(logFilePath.toString())).append("\n");
+        ps.append("$oldPid = ").append(pid).append("\n");
+        ps.append("$sourcePath = ").append(psQuote(newAppInLogs.toString())).append("\n");
+        ps.append("$targetDir = ").append(psQuote(targetDir.toString())).append("\n");
+        ps.append("$targetPath = ").append(psQuote(targetPath.toString())).append("\n");
+        ps.append("$expectedSize = ").append(expectedSize).append("\n");
+        ps.append("$oldApps = @(\n");
         for (int idx = 0; idx < oldApps.size(); idx++) {
-            Path oldAppPath = oldApps.get(idx);
-            scriptContent.append("echo Tentando excluir versao antiga: \"").append(oldAppPath.toAbsolutePath()).append("\" >> \"!LOG_FILE!\"\n")
-                    .append("for /l %%i in (1,1,10) do (\n")
-                    .append("    if exist \"").append(oldAppPath.toAbsolutePath()).append("\" (\n")
-                    .append("        del /f /q \"").append(oldAppPath.toAbsolutePath()).append("\" >> \"!LOG_FILE!\" 2>&1\n")
-                    .append("        if not exist \"").append(oldAppPath.toAbsolutePath()).append("\" (\n")
-                    .append("            echo [%%DATE%% %%TIME%%] Versao antiga excluida com sucesso na tentativa %%i. >> \"!LOG_FILE!\"\n")
-                    .append("            goto del_ok_").append(idx).append("_%%i\n")
-                    .append("        )\n")
-                    .append("        timeout /t 1 >nul\n")
-                    .append("    ) else (\n")
-                    .append("        echo [%%DATE%% %%TIME%%] Arquivo antigo nao encontrado ou ja excluido. >> \"!LOG_FILE!\"\n")
-                    .append("        goto del_ok_").append(idx).append("_%%i\n")
-                    .append("    )\n")
-                    .append(")\n")
-                    .append("echo [WARNING] Nao foi possivel excluir a versao antiga \"").append(oldAppPath.toAbsolutePath()).append("\" apos 10 tentativas. >> \"!LOG_FILE!\"\n");
-            for (int i = 1; i <= 10; i++) {
-                scriptContent.append(":del_ok_").append(idx).append("_").append(i).append("\n");
-            }
-            scriptContent.append("\n");
+            String p = oldApps.get(idx).toAbsolutePath().normalize().toString();
+            ps.append("    ").append(psQuote(p));
+            if (idx < oldApps.size() - 1) ps.append(",");
+            ps.append("\n");
         }
+        ps.append(")\n\n");
 
-        scriptContent.append("\n");
+        ps.append("function Write-Log([string]$msg) {\n");
+        ps.append("    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'\n");
+        ps.append("    \"[$ts] $msg\" | Out-File -FilePath $logFile -Append -Encoding UTF8\n");
+        ps.append("}\n\n");
 
-        // Pega o caminho do primeiro executável para reiniciar
-        Path targetPath = oldApps.get(0).toAbsolutePath().getParent().resolve(newApp.getFileName());
-        scriptContent.append("echo Copiando nova versao para: \"").append(targetPath.toAbsolutePath()).append("\" >> \"!LOG_FILE!\"\n")
-                .append("for /l %%i in (1,1,10) do (\n")
-                .append("    copy /y \"").append(newAppInLogs.toAbsolutePath()).append("\" \"")
-                .append(targetPath.toAbsolutePath()).append("\" >> \"!LOG_FILE!\" 2>&1\n")
-                .append("    if !errorlevel! equ 0 (\n")
-                .append("        echo [%%DATE%% %%TIME%%] Copia concluida com sucesso na tentativa %%i. >> \"!LOG_FILE!\"\n")
-                .append("        goto copy_ok\n")
-                .append("    )\n")
-                .append("    timeout /t 1 >nul\n")
-                .append(")\n")
-                .append("echo [ERROR] Falha ao copiar nova versao para \"").append(targetPath.toAbsolutePath()).append("\" apos 10 tentativas. >> \"!LOG_FILE!\"\n")
-                .append(":copy_ok\n\n");
+        ps.append("\"========================================\" | Out-File -FilePath $logFile -Encoding UTF8\n");
+        ps.append("Write-Log \"Iniciando atualizacao (PID antigo=$oldPid, origem=$sourcePath, destino=$targetPath)\"\n\n");
 
-        scriptContent.append("\n")
-                .append("echo Iniciando nova versao em \"").append(targetPath.toAbsolutePath()).append("\"... >> \"!LOG_FILE!\"\n");
-        
-        Path targetDir = targetPath.toAbsolutePath().getParent();
-        String command = targetPath.getFileName().toString().endsWith(".jar")
-            ? "start \"\" /D \"" + targetDir + "\" javaw -jar \"" + targetPath.toAbsolutePath() + "\" --after-update"
-            : "start \"\" /D \"" + targetDir + "\" \"" + targetPath.toAbsolutePath() + "\" --after-update";
-        
-        scriptContent.append(command).append(" >> \"!LOG_FILE!\" 2>&1\n");
-        if (!newAppInLogs.toAbsolutePath().normalize().equals(targetPath.toAbsolutePath().normalize())) {
-            scriptContent.append("del /f /q \"").append(newAppInLogs.toAbsolutePath()).append("\" >nul 2>&1\n");
-        }
-        scriptContent.append("echo [%%DATE%% %%TIME%%] Processo de atualizacao finalizado. >> \"!LOG_FILE!\"\n")
-                .append("del \"%~f0\" >nul 2>&1\n")
-                .append("exit\n");
+        // 1. Aguarda encerramento natural do Java e encerra apenas o PID antigo e wrappers MotelInteligente* (NUNCA /T!)
+        ps.append("Start-Sleep -Seconds 2\n");
+        ps.append("try {\n");
+        ps.append("    $pOld = Get-Process -Id $oldPid -ErrorAction SilentlyContinue\n");
+        ps.append("    if ($pOld) {\n");
+        ps.append("        Write-Log \"Encerrando PID antigo $oldPid...\"\n");
+        ps.append("        Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue\n");
+        ps.append("    }\n");
+        ps.append("} catch {}\n");
+        ps.append("try {\n");
+        ps.append("    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'MotelInteligente*' -and $_.Id -ne $PID } | ForEach-Object {\n");
+        ps.append("        Write-Log \"Encerrando processo wrapper $($_.ProcessName) (PID=$($_.Id))...\"\n");
+        ps.append("        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue\n");
+        ps.append("    }\n");
+        ps.append("} catch {}\n");
+        ps.append("for ($w = 0; $w -lt 10; $w++) {\n");
+        ps.append("    $vivo = Get-Process -Id $oldPid -ErrorAction SilentlyContinue\n");
+        ps.append("    $wrappers = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'MotelInteligente*' -and $_.Id -ne $PID }\n");
+        ps.append("    if (-not $vivo -and -not $wrappers) { break }\n");
+        ps.append("    Start-Sleep -Seconds 1\n");
+        ps.append("}\n");
+        ps.append("Start-Sleep -Milliseconds 700\n\n");
 
-        Files.write(updaterScriptPath, scriptContent.toString().getBytes(StandardCharsets.UTF_8));
-        
+        // 2. Copia primeiro a nova versão para o destino e valida integridade (nunca deixa a unidade sem executável!)
+        ps.append("$copiaOk = $false\n");
+        ps.append("if ($sourcePath.ToLowerInvariant() -eq $targetPath.ToLowerInvariant()) {\n");
+        ps.append("    $copiaOk = Test-Path -LiteralPath $targetPath\n");
+        ps.append("    Write-Log \"Origem e destino sao o mesmo arquivo: $targetPath (existe=$copiaOk)\"\n");
+        ps.append("} else {\n");
+        ps.append("    for ($i = 1; $i -le 12; $i++) {\n");
+        ps.append("        try {\n");
+        ps.append("            Copy-Item -LiteralPath $sourcePath -Destination $targetPath -Force -ErrorAction Stop\n");
+        ps.append("            $info = Get-Item -LiteralPath $targetPath -ErrorAction Stop\n");
+        ps.append("            if ($info.Length -eq $expectedSize) {\n");
+        ps.append("                $copiaOk = $true\n");
+        ps.append("                Write-Log \"Nova versao copiada com sucesso na tentativa $i ($($info.Length) bytes).\"\n");
+        ps.append("                break\n");
+        ps.append("            }\n");
+        ps.append("            Write-Log \"Tamanho divergente na tentativa $i ($($info.Length) != $expectedSize).\"\n");
+        ps.append("        } catch {\n");
+        ps.append("            Write-Log \"Falha na copia (tentativa $i): $($_.Exception.Message)\"\n");
+        ps.append("        }\n");
+        ps.append("        Start-Sleep -Seconds 1\n");
+        ps.append("    }\n");
+        ps.append("}\n\n");
+
+        // 3. Somente após confirmar a nova versão íntegra no destino, remove as versões antigas
+        ps.append("if ($copiaOk) {\n");
+        ps.append("    foreach ($old in $oldApps) {\n");
+        ps.append("        if ([string]::IsNullOrWhiteSpace($old)) { continue }\n");
+        ps.append("        if ($old.ToLowerInvariant() -eq $targetPath.ToLowerInvariant()) { continue }\n");
+        ps.append("        for ($i = 1; $i -le 10; $i++) {\n");
+        ps.append("            if (-not (Test-Path -LiteralPath $old)) { break }\n");
+        ps.append("            try {\n");
+        ps.append("                Remove-Item -LiteralPath $old -Force -ErrorAction Stop\n");
+        ps.append("                Write-Log \"Versao antiga removida: $old\"\n");
+        ps.append("                break\n");
+        ps.append("            } catch {\n");
+        ps.append("                Write-Log \"Aguardando liberacao de $old (tentativa $i): $($_.Exception.Message)\"\n");
+        ps.append("                Start-Sleep -Seconds 1\n");
+        ps.append("            }\n");
+        ps.append("        }\n");
+        ps.append("    }\n");
+        ps.append("}\n\n");
+
+        // 4. Inicia a nova versão (com fallback para $sourcePath caso a cópia na pasta destino falhe)
+        ps.append("$launchPath = if ($copiaOk) { $targetPath } else { $sourcePath }\n");
+        ps.append("$launchDir = Split-Path -Parent $launchPath\n");
+        ps.append("Write-Log \"Iniciando nova versao: $launchPath (workdir=$launchDir)\"\n");
+        ps.append("try {\n");
+        ps.append("    if ($launchPath.ToLowerInvariant().EndsWith('.jar')) {\n");
+        ps.append("        Start-Process -FilePath 'javaw.exe' -ArgumentList @('-jar', $launchPath, '--after-update') -WorkingDirectory $launchDir\n");
+        ps.append("    } else {\n");
+        ps.append("        Start-Process -FilePath $launchPath -ArgumentList '--after-update' -WorkingDirectory $launchDir\n");
+        ps.append("    }\n");
+        ps.append("    Write-Log \"Nova versao iniciada com sucesso!\"\n");
+        ps.append("} catch {\n");
+        ps.append("    Write-Log \"ERRO ao iniciar nova versao: $($_.Exception.Message)\"\n");
+        ps.append("}\n\n");
+
+        // 5. Remove arquivo temporário em Documents/logs (se foi copiado para outra pasta) e o próprio script
+        ps.append("if ($copiaOk -and ($sourcePath.ToLowerInvariant() -ne $targetPath.ToLowerInvariant())) {\n");
+        ps.append("    try { Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue } catch {}\n");
+        ps.append("}\n");
+        ps.append("Write-Log \"Processo de atualizacao finalizado.\"\n");
+        ps.append("try { Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue } catch {}\n");
+
+        // UTF-8 com BOM para Windows PowerShell 5.1 interpretar perfeitamente acentos (Área de Trabalho, Usuário, etc.)
+        byte[] bom = new byte[] { (byte) 0xEF, (byte) 0xBB, (byte) 0xBF };
+        byte[] contentBytes = ps.toString().getBytes(StandardCharsets.UTF_8);
+        byte[] fullBytes = new byte[bom.length + contentBytes.length];
+        System.arraycopy(bom, 0, fullBytes, 0, bom.length);
+        System.arraycopy(contentBytes, 0, fullBytes, bom.length, contentBytes.length);
+        Files.write(updaterScriptPath, fullBytes);
+
         // Libera a trava de instância única antes de disparar o atualizador e encerrar este processo
         com.motelinteligente.service.InstanciaUnicaService.liberar();
 
-        new ProcessBuilder("cmd", "/c", "start", "/b", updaterScriptPath.toString())
-                .directory(logsDirectory.toFile())
-                .start();
-        
+        new ProcessBuilder(
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy", "Bypass",
+                "-WindowStyle", "Hidden",
+                "-File", updaterScriptPath.toAbsolutePath().toString()
+        ).directory(logsDirectory.toFile()).start();
+
         System.exit(0);
     }
 

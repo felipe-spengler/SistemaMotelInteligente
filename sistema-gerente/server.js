@@ -215,9 +215,9 @@ function sanitizarUnidadePublica(u) {
 // ==================== GITHUB LATEST RELEASE (SEM RATE LIMIT 403) ====================
 let cacheGithub = { versao: null, tag: null, checkedAt: 0, url: null };
 
-function obterUltimaVersaoGithub(repo) {
+function obterUltimaVersaoGithub(repo, force = false) {
     const agora = Date.now();
-    if (cacheGithub.versao && (agora - cacheGithub.checkedAt) < 5 * 60 * 1000) {
+    if (!force && cacheGithub.versao && (agora - cacheGithub.checkedAt) < 60 * 1000) {
         return Promise.resolve(cacheGithub);
     }
     return new Promise((resolve) => {
@@ -618,7 +618,8 @@ app.get('/api/dashboard', async (req, res) => {
         const cfg = lerConfig();
         const propsInfo = lerApplicationProperties();
         const unidades = lerUnidades();
-        const github = await obterUltimaVersaoGithub(cfg.githubRepo);
+        const force = req.query.force === '1' || req.query.force === 'true';
+        const github = await obterUltimaVersaoGithub(cfg.githubRepo, force);
 
         const resultados = await Promise.all(
             unidades.map(u => consultarUnidadeCompleta(u, github.versao))

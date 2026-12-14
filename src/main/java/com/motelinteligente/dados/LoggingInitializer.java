@@ -105,8 +105,8 @@ public class LoggingInitializer {
                         continue;
                     }
                     try {
-                        // Para updater.bat, aguarda 10 min para não interferir em uma atualização em andamento
-                        if (nomeLower.equals("updater.bat")) {
+                        // Para updater.bat / updater.ps1, aguarda 10 min para não interferir em uma atualização em andamento
+                        if (nomeLower.equals("updater.bat") || nomeLower.equals("updater.ps1")) {
                             Instant mod = Files.getLastModifiedTime(arquivo).toInstant();
                             if (!mod.isBefore(limiteUpdater)) {
                                 continue;
@@ -146,7 +146,7 @@ public class LoggingInitializer {
     }
 
     private static boolean ehArquivoVersaoAntiga(String nomeLower) {
-        if (nomeLower.equals("updater.bat")) {
+        if (nomeLower.equals("updater.bat") || nomeLower.equals("updater.ps1")) {
             return true;
         }
         boolean prefixoApp = nomeLower.startsWith("motelinteligente")
@@ -158,7 +158,8 @@ public class LoggingInitializer {
                 || nomeLower.endsWith(".jar")
                 || nomeLower.endsWith(".tmp")
                 || nomeLower.endsWith(".part")
-                || nomeLower.endsWith(".download");
+                || nomeLower.endsWith(".download")
+                || nomeLower.endsWith(".downloading");
     }
 
     private static boolean ehArquivoDeLog(String nomeLower) {
