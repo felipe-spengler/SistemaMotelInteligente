@@ -19,6 +19,23 @@ public class ConectaArduino {
     private static final int TEMPO_ESPERA_MS = 700;
     private static final int TIMEOUT_RESPOSTA_MS = 1000;
 
+    // Fila única serializada para comandos UDP: evita colisão no ultimoRemotePort do ESP32 da Recepção
+    private static final java.util.concurrent.ExecutorService UDP_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "UDP-Automacao-Worker");
+                t.setDaemon(true);
+                return t;
+            });
+    private static final int UDP_PORTA = 12345;
+    private static final int UDP_MAX_TENTATIVAS = 3;
+    // Janela anti-duplicidade dos ESP32 é 1500ms:
+    // Envios ocorrem em t=0ms, t~560ms e t~1120ms (sempre < 1500ms, com ~380ms de folga,
+    // impedindo pulso duplo no portão caso o ACK da 1ª tentativa se perca).
+    private static final int UDP_TIMEOUT_RETRY_MS = 500;
+    private static final int UDP_TIMEOUT_FINAL_MS = 700;
+    private static final int UDP_PAUSA_ENTRE_TENTATIVAS_MS = 60;
+    private static volatile java.net.InetAddress ultimoIpEspRecepcao = null;
+
     public ConectaArduino(int valorPortao) {
         String chamador = "Desconhecido";
         StackTraceElement[] stack = Thread.currentThread().getStackTrace();
@@ -288,81 +305,127 @@ public class ConectaArduino {
     }
 
     public static void enviarUDP(String comando) {
-        Thread enviarThread = new Thread(() -> {
-            String expectedAck = comando.trim() + "-OK";
+        final String cmdLimpo = comando != null ? comando.trim() : "";
+        if (cmdLimpo.isEmpty()) {
+            return;
+        }
+
+        UDP_EXECUTOR.submit(() -> {
+            String expectedAck = cmdLimpo + "-OK";
             boolean sucesso = false;
-            
+
             String filial = CarregarVariaveis.getFilial();
-            boolean ocultarLogLuz = comando.trim().startsWith("LUZ-") && filial != null && (
-                filial.equalsIgnoreCase("xanxere") || 
-                filial.equalsIgnoreCase("toledo") || 
+            boolean ocultarLogLuz = cmdLimpo.startsWith("LUZ-") && filial != null && (
+                filial.equalsIgnoreCase("xanxere") ||
+                filial.equalsIgnoreCase("toledo") ||
                 filial.equalsIgnoreCase("abelardo")
             );
 
-            for (int i = 0; i < 2; i++) {
+            for (int tentativa = 1; tentativa <= UDP_MAX_TENTATIVAS; tentativa++) {
+                // Tentativa 1 usa Unicast direto se já conhecemos o IP do ESP da Recepção (roteador retransmite em 802.11);
+                // tentativas seguintes caem para Broadcast caso o IP tenha mudado via DHCP.
+                java.net.InetAddress ipCache = ultimoIpEspRecepcao;
+                boolean usarUnicast = (tentativa == 1 && ipCache != null);
+
                 try (java.net.DatagramSocket socket = new java.net.DatagramSocket()) {
                     socket.setBroadcast(true);
-                    socket.setSoTimeout(500); // 500ms timeout para aguardar a confirmação da placa
-                    
-                    byte[] buffer = (comando.trim() + "\n").getBytes();
-                    java.net.InetAddress address = java.net.InetAddress.getByName("255.255.255.255");
-                    java.net.DatagramPacket packet = new java.net.DatagramPacket(buffer, buffer.length, address, 12345);
-                    
-                    // Envia o comando
+
+                    byte[] buffer = (cmdLimpo + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    java.net.InetAddress destino = usarUnicast
+                            ? ipCache
+                            : java.net.InetAddress.getByName("255.255.255.255");
+                    java.net.DatagramPacket packet = new java.net.DatagramPacket(buffer, buffer.length, destino, UDP_PORTA);
+
                     socket.send(packet);
                     if (!ocultarLogLuz) {
-                        logger.info("[UDP] Comando enviado (tentativa {}/2): {}", i + 1, comando.trim());
+                        logger.info("[UDP] Comando enviado (tentativa {}/{} via {}): {}",
+                                tentativa, UDP_MAX_TENTATIVAS, usarUnicast ? "unicast " + destino.getHostAddress() : "broadcast", cmdLimpo);
                     }
-                    
-                    // Aguarda a resposta (ACK)
+
+                    // Aguarda ACK respeitando a janela anti-duplicidade de 1500ms do ESP32
+                    int timeoutAtualMs = (tentativa == UDP_MAX_TENTATIVAS) ? UDP_TIMEOUT_FINAL_MS : UDP_TIMEOUT_RETRY_MS;
+                    long deadline = System.currentTimeMillis() + timeoutAtualMs;
                     byte[] receiveBuffer = new byte[256];
-                    java.net.DatagramPacket receivePacket = new java.net.DatagramPacket(receiveBuffer, receiveBuffer.length);
-                    
-                    try {
-                        socket.receive(receivePacket);
-                        String resposta = new String(receivePacket.getData(), 0, receivePacket.getLength()).trim();
-                        if (!ocultarLogLuz) {
-                            logger.info("[UDP] Resposta recebida da placa ({}): {}", receivePacket.getAddress().getHostAddress(), resposta);
-                        }
-                        
-                        if (expectedAck.equalsIgnoreCase(resposta)) {
+                    while (true) {
+                        long restante = deadline - System.currentTimeMillis();
+                        if (restante <= 0) {
                             if (!ocultarLogLuz) {
-                                logger.info("[UDP] Confirmacao de entrega recebida com sucesso: {}", resposta);
+                                logger.warn("[UDP] Timeout ({}ms) aguardando confirmacao para o comando: {}", timeoutAtualMs, cmdLimpo);
                             }
-                            sucesso = true;
-                            break; // Sucesso! Sai do loop de tentativas
+                            break;
                         }
-                    } catch (java.net.SocketTimeoutException e) {
-                        if (!ocultarLogLuz) {
-                            logger.warn("[UDP] Timeout aguardando confirmacao para o comando: {}", comando.trim());
+                        socket.setSoTimeout((int) restante);
+                        java.net.DatagramPacket receivePacket = new java.net.DatagramPacket(receiveBuffer, receiveBuffer.length);
+                        try {
+                            socket.receive(receivePacket);
+                            String resposta = new String(receivePacket.getData(), 0, receivePacket.getLength(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                            java.net.InetAddress origemIp = receivePacket.getAddress();
+                            if (origemIp != null && !origemIp.isLoopbackAddress()) {
+                                ultimoIpEspRecepcao = origemIp;
+                            }
+                            if (!ocultarLogLuz) {
+                                logger.info("[UDP] Resposta recebida da placa ({}): {}",
+                                        origemIp != null ? origemIp.getHostAddress() : "?", resposta);
+                            }
+
+                            if (expectedAck.equalsIgnoreCase(resposta)) {
+                                if (!ocultarLogLuz) {
+                                    logger.info("[UDP] Confirmacao de entrega recebida com sucesso: {}", resposta);
+                                }
+                                sucesso = true;
+                                break;
+                            }
+                        } catch (java.net.SocketTimeoutException e) {
+                            if (!ocultarLogLuz) {
+                                logger.warn("[UDP] Timeout aguardando confirmacao para o comando: {}", cmdLimpo);
+                            }
+                            break;
                         }
+                    }
+
+                    if (sucesso) {
+                        break;
+                    }
+                    // Se o unicast falhou na tentativa 1, limpa o cache para garantir broadcast nas próximas
+                    if (usarUnicast) {
+                        ultimoIpEspRecepcao = null;
                     }
                 } catch (Exception e) {
+                    if (usarUnicast) {
+                        ultimoIpEspRecepcao = null;
+                    }
                     logger.error("[UDP] Erro ao enviar/receber via rede local: ", e);
                 }
-                
-                // Pequeno intervalo antes do reenvio
-                if (i < 1) {
+
+                // Pequeno intervalo antes do reenvio (mantendo todas as tentativas dentro de < 1500ms)
+                if (tentativa < UDP_MAX_TENTATIVAS) {
                     try {
-                        Thread.sleep(100);
+                        Thread.sleep(UDP_PAUSA_ENTRE_TENTATIVAS_MS);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
+                        break;
                     }
                 }
             }
-            
+
+            // Respiro mínimo antes do próximo comando da fila (evita encavalar no ESP da Recepção)
+            try {
+                Thread.sleep(60);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+
             if (!sucesso) {
                 if (!ocultarLogLuz) {
-                    logger.error("[UDP] FALHA CRITICA: O comando '{}' nao foi confirmado por nenhuma placa apos 2 tentativas!", comando.trim());
+                    logger.error("[UDP] FALHA CRITICA: O comando '{}' nao foi confirmado por nenhuma placa apos {} tentativas!",
+                            cmdLimpo, UDP_MAX_TENTATIVAS);
                 }
-                final String msg = formatarComandoAmigavel(comando);
+                final String msg = formatarComandoAmigavel(cmdLimpo);
                 javax.swing.SwingUtilities.invokeLater(() -> {
                     new com.motelinteligente.telas.NotificacaoAutomacao(msg + " não foi<br>confirmado pelas placas do corredor.");
                 });
             }
         });
-        enviarThread.setName("UDP-Ack-Sender-" + System.currentTimeMillis());
-        enviarThread.start();
     }
 
     private static String formatarComandoAmigavel(String cmd) {

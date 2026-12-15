@@ -168,7 +168,11 @@ class PreparedStatementProxyHandler implements InvocationHandler {
             try {
                 int parameterIndex = (Integer) args[0] - 1;
                 if (parameterIndex >= 0 && parameterIndex < parameters.length) {
-                    parameters[parameterIndex] = args[1];
+                    if ("setNull".equals(method.getName())) {
+                        parameters[parameterIndex] = null;
+                    } else {
+                        parameters[parameterIndex] = args[1];
+                    }
                 }
             } catch (Exception e) {
                 // Ignora erro de captura de parâmetro para não travar a aplicação principal
@@ -205,7 +209,6 @@ class PreparedStatementProxyHandler implements InvocationHandler {
         return result;
     }
 
-    // Método auxiliar não alterado...
     private String fillPlaceholders(String sql, Object[] parameters) {
         StringBuilder completeSql = new StringBuilder();
         int paramIndex = 0;
@@ -215,7 +218,7 @@ class PreparedStatementProxyHandler implements InvocationHandler {
                 if (param instanceof Date) {
                     completeSql.append("'").append(DateUtils.formatTimestamp((Date) param)).append("'");
                 } else if (param instanceof String) {
-                    completeSql.append("'").append(param).append("'");
+                    completeSql.append("'").append(escapeSqlString((String) param)).append("'");
                 } else {
                     completeSql.append(param != null ? param.toString() : "NULL");
                 }
@@ -226,6 +229,18 @@ class PreparedStatementProxyHandler implements InvocationHandler {
         return completeSql.toString();
     }
 
+    private static String escapeSqlString(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value
+                .replace("\\", "\\\\")
+                .replace("'", "''")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
+                .replace("\0", "");
+    }
+
     private boolean isWriteOperation(String sql) {
         String trimmedSql = sql.trim().toUpperCase();
         return trimmedSql.startsWith("INSERT") || trimmedSql.startsWith("UPDATE") || trimmedSql.startsWith("DELETE");
@@ -234,9 +249,10 @@ class PreparedStatementProxyHandler implements InvocationHandler {
 
 class DateUtils {
 
-    private static final SimpleDateFormat timestampFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
+    private static final ThreadLocal<SimpleDateFormat> timestampFormat =
+            ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS"));
 
     public static String formatTimestamp(Date date) {
-        return timestampFormat.format(date);
+        return timestampFormat.get().format(date);
     }
 }

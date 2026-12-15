@@ -12,13 +12,17 @@ public class ConexaoRemota {
 
     private static final Logger log = LogManager.getLogger(ConexaoRemota.class);
 
-    private static HikariDataSource remoteDataSource;
+    private static volatile HikariDataSource remoteDataSource;
+    private static volatile boolean tabelasRemotasInicializadas = false;
 
     static {
         inicializarDataSource();
     }
 
-    private static void inicializarDataSource() {
+    private static synchronized void inicializarDataSource() {
+        if (remoteDataSource != null && !remoteDataSource.isClosed()) {
+            return;
+        }
         try {
             HikariConfig remoteConfig = new HikariConfig();
             remoteConfig.setJdbcUrl(CarregarVariaveis.getRemoteDbUrl());
@@ -29,17 +33,32 @@ public class ConexaoRemota {
             remoteConfig.setIdleTimeout(300_000); // 5 minutos
             remoteConfig.setMaxLifetime(600_000); // 10 minutos
             remoteConfig.setKeepaliveTime(60_000); // ping a cada 1 min
-            remoteConfig.setConnectionTimeout(30_000); // 30s
+            remoteConfig.setConnectionTimeout(15_000); // 15s
+            remoteConfig.setInitializationFailTimeout(-1); // Não quebra na inicialização se a internet oscilar
             remoteConfig.setConnectionTestQuery("SELECT 1");
 
             remoteDataSource = new HikariDataSource(remoteConfig);
-            //log.info("Conexão remota inicializada com sucesso.");
             inicializarBancoDeDadosRemoto();
 
         } catch (Exception e) {
-            log.error("Falha ao inicializar conexão remota: " + e.getMessage(), e);
+            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            if (ehErroTransitorioRede(msg)) {
+                log.warn("Conexão remota temporariamente indisponível na inicialização: {}", msg);
+            } else {
+                log.error("Falha ao inicializar conexão remota: " + msg, e);
+            }
             remoteDataSource = null;
         }
+    }
+
+    private static boolean ehErroTransitorioRede(String msg) {
+        if (msg == null) return false;
+        String lower = msg.toLowerCase();
+        return lower.contains("communications link failure")
+                || lower.contains("connection timed out")
+                || lower.contains("connect timed out")
+                || lower.contains("unknownhostexception")
+                || lower.contains("connection refused");
     }
 
     private static void inicializarBancoDeDadosRemoto() {
@@ -124,21 +143,29 @@ public class ConexaoRemota {
             stmt.executeUpdate(sqlDespesas);
             stmt.executeUpdate(sqlRetiradas);
             stmt.executeUpdate(sqlAuditoria);
-            //log.info("Tabelas no banco remoto inicializadas/verificadas com sucesso.");
+            tabelasRemotasInicializadas = true;
         } catch (Exception e) {
-            log.error("Erro ao inicializar tabelas no banco de dados remoto: " + e.getMessage(), e);
+            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            if (ehErroTransitorioRede(msg)) {
+                log.warn("Sem internet no momento para verificar tabelas remotas (tentará novamente depois): {}", msg);
+            } else {
+                log.error("Erro ao inicializar tabelas no banco de dados remoto: " + msg, e);
+            }
         }
     }
 
     public static Connection getConnection() throws SQLException {
-        if (remoteDataSource == null) {
-            log.warn("remoteDataSource estava null. Tentando reinicializar...");
+        if (remoteDataSource == null || remoteDataSource.isClosed()) {
             inicializarDataSource();
             if (remoteDataSource == null) {
                 throw new SQLException("Não foi possível inicializar remoteDataSource.");
             }
         }
-        return remoteDataSource.getConnection();
+        Connection conn = remoteDataSource.getConnection();
+        if (!tabelasRemotasInicializadas) {
+            new Thread(ConexaoRemota::inicializarBancoDeDadosRemoto, "InitTabelasRemotas").start();
+        }
+        return conn;
     }
 
     public static void fecharPool() {

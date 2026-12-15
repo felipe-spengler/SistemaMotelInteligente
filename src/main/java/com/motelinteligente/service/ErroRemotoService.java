@@ -131,8 +131,9 @@ public final class ErroRemotoService {
         if (c.contains("http11processor") && m.contains("invalid character found in method name")) {
             return true;
         }
-        // Ignora falhas de conexão transitórias da própria telemetria/conexão remota (senão tenta conectar sem net)
-        if (c.contains("telemetriaservice") && (m.contains("communications link failure") || m.contains("connect timed out"))) {
+        // Ignora falhas de conexão transitórias da própria telemetria/conexão remota (oscilação de internet)
+        if ((c.contains("telemetriaservice") || c.contains("conexaoremota") || m.contains("falha ao inicializar conexão remota"))
+                && (m.contains("communications link failure") || m.contains("connect timed out") || m.contains("connection timed out"))) {
             return true;
         }
         return false;
