@@ -74,14 +74,21 @@ public class fcaixa {
     }
 
     public boolean fecharCaixa(float valorFinal) {
-        // Verifique se o caixa está aberto
-        if (new fazconexao().verificaCaixa() == 0) {
+        // Verifica qual é o caixa realmente aberto no banco (nunca confia em ID em cache que já foi fechado!)
+        int idCaixaAberto = new fazconexao().verificaCaixa();
+        if (idCaixaAberto == 0) {
             JOptionPane.showMessageDialog(null, "Caixa Não Está Aberto!");
             return false;
         }
 
         configGlobal config = configGlobal.getInstance();
-        String consultaSQL = "UPDATE caixa SET horafecha = ?, usuariofecha = ?, saldofecha = ? WHERE id = ?";
+        if (config.getCaixa() != idCaixaAberto) {
+            logger.warn("[CAIXA] ID em memória ({}) divergia do caixa aberto no banco ({}). Sincronizando antes de fechar.",
+                    config.getCaixa(), idCaixaAberto);
+            config.setCaixa(idCaixaAberto);
+        }
+
+        String consultaSQL = "UPDATE caixa SET horafecha = ?, usuariofecha = ?, saldofecha = ? WHERE id = ? AND saldofecha IS NULL";
 
         try (Connection link = new fazconexao().conectar();
                 PreparedStatement statement = link.prepareStatement(consultaSQL)) {
@@ -92,12 +99,13 @@ public class fcaixa {
             statement.setTimestamp(1, timestamp);
             statement.setString(2, config.getUsuario());
             statement.setFloat(3, valorFinal);
-            statement.setInt(4, config.getCaixa()); // Usando o ID do caixa da configGlobal
+            statement.setInt(4, idCaixaAberto);
 
             int n = statement.executeUpdate();
-            if (n > 0) { // Alterado para 'n > 0'
+            if (n > 0) {
                 return true;
             }
+            logger.warn("[CAIXA] Nenhuma linha atualizada ao fechar caixa {} (já fechado anteriormente).", idCaixaAberto);
         } catch (SQLException e) {
             logger.error("Erro ao tentar fechar o caixa: ", e);
             JOptionPane.showMessageDialog(null, "Erro ao fechar o caixa: " + e.getMessage(), "Erro",

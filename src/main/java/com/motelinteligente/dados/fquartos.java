@@ -170,14 +170,15 @@ public class fquartos {
     }
 
     /**
-     * Busca a próxima reserva ativa/programada para o quarto (a partir de 2h atrás até o futuro).
-     * Retorna uma descrição formatada se existir reserva, ou null caso não haja.
+     * Busca a próxima reserva ativa/programada para o quarto nas próximas 12 horas (ou iniciada há até 2h).
+     * Retorna uma descrição formatada se existir reserva próxima, ou null caso não haja.
      */
     public String getResumoReservaAtiva(int numQuarto) {
         String sql = "SELECT data_entrada, horario_entrada, valor_pago, observacao " +
                      "FROM reservas " +
                      "WHERE CAST(numero_quarto AS UNSIGNED) = ? " +
                      "  AND TIMESTAMP(data_entrada, horario_entrada) >= DATE_SUB(NOW(), INTERVAL 2 HOUR) " +
+                     "  AND TIMESTAMP(data_entrada, horario_entrada) <= DATE_ADD(NOW(), INTERVAL 12 HOUR) " +
                      "ORDER BY data_entrada ASC, horario_entrada ASC LIMIT 1";
         try (Connection link = conexao.conectar(); PreparedStatement ps = link.prepareStatement(sql)) {
             ps.setInt(1, numQuarto);

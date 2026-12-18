@@ -85,6 +85,7 @@ function renderizarBarraAbas() {
 
     let html = `<button class="nav-tab ${abaAtiva === 'resumo' ? 'active' : ''}" onclick="trocarAba('resumo')">📊 Resumo</button>`;
     html += `<button class="nav-tab ${abaAtiva === 'erros' ? 'active' : ''}" onclick="trocarAba('erros')">🚨 Erros ${pillErros}</button>`;
+    html += `<button class="nav-tab ${abaAtiva === 'cameras' ? 'active' : ''}" onclick="trocarAba('cameras')">🎥 Câmeras IA</button>`;
     for (const u of unidades) {
         const key = 'unit:' + u.id;
         const errU = Number(u.errosResumo?.abertos) || 0;
@@ -102,6 +103,7 @@ function trocarAba(tab) {
 
     document.getElementById('pane-resumo').classList.toggle('hidden', tab !== 'resumo');
     document.getElementById('pane-erros').classList.toggle('hidden', tab !== 'erros');
+    document.getElementById('pane-cameras').classList.toggle('hidden', tab !== 'cameras');
     document.getElementById('pane-config').classList.toggle('hidden', tab !== 'config');
     document.getElementById('pane-unidade').classList.toggle('hidden', !tab.startsWith('unit:'));
 
@@ -110,6 +112,11 @@ function trocarAba(tab) {
     } else if (tab === 'erros') {
         popularFiltroUnidadesErro();
         carregarErrosGlobais();
+    } else if (tab === 'cameras') {
+        const ifr = document.getElementById('iframeCameras');
+        if (ifr && !ifr.getAttribute('src')) {
+            ifr.setAttribute('src', '/cameras/index.html');
+        }
     } else if (tab.startsWith('unit:')) {
         const id = tab.slice(5);
         renderizarAbaUnidade(id);

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor de Câmeras IA • DVR Sob Demanda</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+    <div class="brand">
+        <div class="brand-badge">🎬</div>
+        <div>
+            <h1>Monitor de Câmeras IA • Auditoria Sob Demanda</h1>
+            <small>Puxa só os clipes com movimento direto do HD do DVR Intelbras • Zero gasto automático</small>
+        </div>
+    </div>
+
+    <div class="top-actions">
+        <span class="pill" id="pillDvr">DVR: conectando...</span>
+        <span class="pill" id="pillIa">IA: ...</span>
+        <button class="btn btn-primary" onclick="carregarTudo()">↻ Atualizar</button>
+    </div>
+</header>
+
+<nav class="subbar">
+    <div class="subbar-inner">
+        <button class="nav-tab active" data-tab="buscar" onclick="trocarAba('buscar')">🔍 Selecionar Dias &amp; Turnos</button>
+        <button class="nav-tab" data-tab="relatorios" onclick="trocarAba('relatorios')">🎬 Relatórios &amp; Vídeos IA <span class="tab-count" id="cntRelatorios">0</span></button>
+        <button class="nav-tab" data-tab="aovivo" onclick="trocarAba('aovivo')">📷 Câmera Ao Vivo</button>
+        <button class="nav-tab" data-tab="config" onclick="trocarAba('config')">⚙ Configurações</button>
+    </div>
+</nav>
+
+<main class="container">
+
+    <!-- Banner de Lote em Andamento -->
+    <div id="bannerLote" class="session-banner hidden">
+        <div>
+            <strong>🤖 Analisando gravações do DVR:</strong> <span id="lblLoteTitulo"></span>
+            <small id="lblLoteDetalhe" style="display:block;color:#fecaca;margin-top:3px;"></small>
+        </div>
+        <button class="btn btn-danger btn-sm" onclick="cancelarLote()">⏹ Cancelar Fila</button>
+    </div>
+
+    <!-- ==================== ABA 1: SELECIONAR DIAS & TURNOS NO DVR ==================== -->
+    <section id="pane-buscar" class="pane">
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3>🔍 Buscar Gravações com Movimento no HD do DVR</h3>
+                    <small style="color:var(--muted);">Primeiro listamos só os trechos com movimento (grátis). Você marca apenas os turnos em que NÃO trabalhou e envia para a IA!</small>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button class="btn btn-sm" onclick="atalhoDatas(1)">Ontem</button>
+                    <button class="btn btn-sm" onclick="atalhoDatas(3)">Últimos 3 dias</button>
+                    <button class="btn btn-sm" onclick="atalhoDatas(5)">Últimos 5 dias</button>
+                </div>
+            </div>
+
+            <div class="form-grid" style="border-bottom:1px solid var(--border);">
+                <div class="field">
+                    <label>Data Inicial</label>
+                    <input type="date" id="buscaDataIni">
+                </div>
+                <div class="field">
+                    <label>Data Final</label>
+                    <input type="date" id="buscaDataFim">
+                </div>
+                <div class="field">
+                    <label>Câmera (Canal)</label>
+                    <select id="buscaCanal"></select>
+                </div>
+                <div class="field">
+                    <label>Turnos / Horários</label>
+                    <div style="display:flex;flex-direction:column;gap:5px;padding-top:2px;">
+                        <label class="chk-inline"><input type="checkbox" id="chkTurnoManha" checked> Manhã (06:00 – 06:30)</label>
+                        <label class="chk-inline"><input type="checkbox" id="chkTurnoNoite" checked> Noite (18:00 – 18:30)</label>
+                        <label class="chk-inline"><input type="checkbox" id="chkTurnoCustom" onchange="toggleHorarioCustom()"> Horário personalizado</label>
+                    </div>
+                </div>
+                <div class="field hidden" id="wrapCustomIni">
+                    <label>Início Personalizado</label>
+                    <input type="time" id="customIni" value="14:00">
+                </div>
+                <div class="field hidden" id="wrapCustomFim">
+                    <label>Fim Personalizado</label>
+                    <input type="time" id="customFim" value="14:30">
+                </div>
+                <div class="field" style="justify-content:flex-end;">
+                    <button class="btn btn-primary" id="btnBuscarDvr" style="justify-content:center;height:38px;" onclick="buscarNoDvr()">
+                        🔍 Buscar no DVR
+                    </button>
+                </div>
+            </div>
+
+            <div class="panel-body">
+                <div id="barraAcaoLote" class="lote-bar hidden">
+                    <div id="lblResumoSelecao" style="font-size:0.86rem;"></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button class="btn btn-sm" onclick="marcarTodosPeriodos(true)">Marcar todos</button>
+                        <button class="btn btn-sm" onclick="marcarTodosPeriodos(false)">Desmarcar todos</button>
+                        <button class="btn btn-accent" id="btnRodarIaLote" onclick="analisarSelecionadosComIa()">🤖 Analisar Selecionados com IA</button>
+                    </div>
+                </div>
+
+                <div id="listaPeriodosDvr">
+                    <div class="empty-mini">
+                        Escolha as datas acima (ex: dias <b>11</b> a <b>13</b>) e clique em <b>🔍 Buscar no DVR</b> para listar os turnos com movimento disponíveis no HD da câmera 5.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA 2: RELATÓRIOS & VÍDEOS ==================== -->
+    <section id="pane-relatorios" class="pane hidden">
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3>🎬 Vídeos Analisados pela IA (Freezer + Troca de Turno + Caixa)</h3>
+                    <small style="color:var(--muted);">Clique nos horários (ex: <code>▶ 01:25</code>) para o vídeo pular direto para o segundo exato</small>
+                </div>
+                <select id="filtroStatusRel" class="ctrl-input" onchange="renderizarRelatorios()">
+                    <option value="">Todos os status</option>
+                    <option value="ALERTA">🚨 Somente Alertas</option>
+                    <option value="ATENCAO">⚠ Somente Atenção</option>
+                    <option value="NORMAL">✅ Somente Normal</option>
+                </select>
+            </div>
+            <div class="panel-body" id="listaRelatorios">
+                <div class="empty-mini">Carregando relatórios...</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA 3: AO VIVO ==================== -->
+    <section id="pane-aovivo" class="pane hidden">
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3 id="lblCamTitulo">Canal 5 • Recepção / Caixa / Freezer</h3>
+                    <small id="lblCamHora" style="color:var(--muted);">Conectando...</small>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <select id="selCanalLive" class="ctrl-input" onchange="trocarCanalLive()"></select>
+                    <label class="chk-inline">
+                        <input type="checkbox" id="chkAutoLive" onchange="alternarAutoLive()">
+                        Atualizar a cada 3s
+                    </label>
+                    <button class="btn btn-sm" onclick="atualizarSnapshotLive()">📸 Capturar Agora</button>
+                </div>
+            </div>
+            <div class="live-frame-wrap">
+                <img id="imgLive" alt="Câmera ao vivo" src="">
+                <div id="liveErro" class="live-erro hidden"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA 4: CONFIGURAÇÕES ==================== -->
+    <section id="pane-config" class="pane hidden">
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3>⚙ Conexão DVR Intelbras &amp; Qualidade de Vídeo</h3>
+                    <small style="color:var(--muted);">Privado neste PC (<code>monitor-cameras/data/config.json</code>)</small>
+                </div>
+                <button class="btn btn-success" onclick="salvarConfig()">✓ Salvar Configurações</button>
+            </div>
+            <div class="form-grid">
+                <div class="field">
+                    <label>IP do DVR na Rede Local</label>
+                    <input type="text" id="cfgIp">
+                </div>
+                <div class="field">
+                    <label>Porta HTTP</label>
+                    <input type="number" id="cfgPortaHttp">
+                </div>
+                <div class="field">
+                    <label>Porta TCP (Intelbras)</label>
+                    <input type="number" id="cfgPortaTcp">
+                </div>
+                <div class="field">
+                    <label>Usuário DVR</label>
+                    <input type="text" id="cfgUsuario">
+                </div>
+                <div class="field">
+                    <label>Senha DVR (vazio = manter atual)</label>
+                    <input type="password" id="cfgSenha" placeholder="••••••••">
+                </div>
+                <div class="field">
+                    <label>Canal Padrão</label>
+                    <input type="number" id="cfgCanal" min="1" max="32">
+                </div>
+                <div class="field">
+                    <label>FPS do vídeo enviado à IA (padrão: 3 FPS)</label>
+                    <input type="number" id="cfgFps" min="1" max="10">
+                </div>
+                <div class="field">
+                    <label>Guardar vídeos baixados (dias)</label>
+                    <input type="number" id="cfgRetencao" min="2" max="60">
+                </div>
+                <div class="field">
+                    <label>Modelo Gemini</label>
+                    <select id="cfgModelo">
+                        <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado p/ vídeo)</option>
+                        <option value="gemini-3.8-flash">gemini-3.8-flash (Mais recente)</option>
+                        <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Mais econômico)</option>
+                    </select>
+                </div>
+                <div class="field" style="grid-column: 1 / -1;">
+                    <label>Chave Gemini API (vazio = mantém atual)</label>
+                    <input type="password" id="cfgGeminiKey" placeholder="••••••••">
+                </div>
+                <div class="field" style="grid-column: 1 / -1;">
+                    <label class="chk-inline">
+                        <input type="checkbox" id="cfgSoMov">
+                        Puxar somente clipes com detecção de movimento do DVR (recomendado — economiza muito tempo e IA)
+                    </label>
+                </div>
+                <div class="field" style="grid-column: 1 / -1;">
+                    <label class="chk-inline">
+                        <input type="checkbox" id="cfgAudio">
+                        Incluir áudio da câmera na análise (desmarcado = mais rápido e econômico)
+                    </label>
+                </div>
+                <div class="field" style="grid-column: 1 / -1;">
+                    <label class="chk-inline">
+                        <input type="checkbox" id="cfgAutoIp">
+                        Redescobrir IP do DVR automaticamente se mudar via DHCP
+                    </label>
+                </div>
+            </div>
+        </div>
+    </section>
+
+</main>
+
+<div class="toast-zone" id="toastZone"></div>
+<script src="app.js"></script>
+</body>
+</html>

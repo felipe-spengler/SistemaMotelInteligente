@@ -25,6 +25,19 @@ if (!fs.existsSync(DATA_DIR)) {
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Módulo integrado Câmeras IA (100% sob demanda — zero processo extra em segundo plano!)
+try {
+    const { handleCamerasRequest } = require(path.join(__dirname, '..', 'monitor-cameras', 'server.js'));
+    app.use('/cameras', (req, res) => {
+        if (req.originalUrl === '/cameras') {
+            return res.redirect(302, '/cameras/index.html');
+        }
+        return handleCamerasRequest(req, res);
+    });
+} catch (e) {
+    console.warn('Aviso: módulo monitor-cameras não carregado:', e.message);
+}
+
 // ==================== LEITURA AUTOMÁTICA DE Documents/logs/application.properties ====================
 function lerApplicationProperties() {
     for (const p of PROPS_PATHS) {

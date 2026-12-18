@@ -862,7 +862,17 @@ public class TelaPrincipalController {
             // 4. Ultimo fallback: primeiro da lista
             if (periodoEncontrado == null) periodoEncontrado = periodos.get(0);
 
-            valorBase = periodoEncontrado.getValor();
+            String tipoQ = quartoCache.getTipoQuarto();
+            if (tipoQ == null || tipoQ.trim().isEmpty()) {
+                tipoQ = dao.getTipo(quartoEmFoco);
+            }
+            com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
+                    com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
+                            horarioQuarto, tipoQ, periodoEncontrado.getDescricao(), periodoEncontrado.getValor());
+            valorBase = resTar.valorFinal;
+            if (resTar.aplicada) {
+                resumo.put("tarifaEspecial", resTar.nomeTarifa);
+            }
 
             // Calcula horas adicionais se passou do tempo do período
             if (totalMinutosPassados > periodoEncontrado.getTempoMinutos() + 10) {
@@ -876,7 +886,18 @@ public class TelaPrincipalController {
             }
         } else {
             // Sem períodos configurados, usa o valor do cache
-            valorBase = ocupado.getValorPeriodo();
+            String tipoQ = quartoCache.getTipoQuarto();
+            if (tipoQ == null || tipoQ.trim().isEmpty()) {
+                tipoQ = dao.getTipo(quartoEmFoco);
+            }
+            String perFallback = status.contains("pernoite") ? "Pernoite" : "Período";
+            com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
+                    com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
+                            horarioQuarto, tipoQ, perFallback, ocupado.getValorPeriodo());
+            valorBase = resTar.valorFinal;
+            if (resTar.aplicada) {
+                resumo.put("tarifaEspecial", resTar.nomeTarifa);
+            }
         }
 
         float valorTotalQuarto = valorBase + valorAdicionalPessoa;

@@ -157,6 +157,7 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         // Inicializa o BackupExecutor
         new BackupExecutor().start();
         logger.info("[TELAPRINCIPAL] BackupExecutor iniciado");
+        com.motelinteligente.service.TarifaEspecialService.getInstance().iniciarSincronizacaoPeriodica();
         CheckSincronia.start();
         logger.info("[TELAPRINCIPAL] CheckSincronia iniciado");
 

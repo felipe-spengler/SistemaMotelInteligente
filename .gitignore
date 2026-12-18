@@ -54,3 +54,7 @@ secrets/
 # Outro sistema para integração (Infobac)
 /outroSistema/
 
+# Monitor de Câmeras IA (dados privados locais: senhas, fotos, relatórios)
+monitor-cameras/data/
+monitor-cameras/tray-error.log
+

@@ -184,7 +184,7 @@ public class fazconexao {
     }
 
     public int verificaCaixa() {
-        String consultaSQL = "SELECT id FROM caixa WHERE saldofecha IS NULL";
+        String consultaSQL = "SELECT id FROM caixa WHERE saldofecha IS NULL ORDER BY id DESC LIMIT 1";
         try (Connection link = conectar();
                  PreparedStatement statement = link.prepareStatement(consultaSQL);
                  ResultSet resultado = statement.executeQuery()) {

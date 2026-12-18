@@ -114,7 +114,15 @@ public class EncerraQuartoController {
                                 continue; 
                             }
 
-                            valorQuarto = p.getValor();
+                            String tipoQuartoEnc = quarto.getTipoQuarto();
+                            if (tipoQuartoEnc == null || tipoQuartoEnc.trim().isEmpty()) {
+                                tipoQuartoEnc = quartodao.getTipo(numeroDoQuarto);
+                            }
+                            String dtRefTarifa = (dataInicio != null && !dataInicio.equals("N/A")) ? dataInicio : horarioQuarto;
+                            com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
+                                    com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
+                                            dtRefTarifa, tipoQuartoEnc, p.getDescricao(), p.getValor());
+                            valorQuarto = resTar.valorFinal;
                             periodoFinalStr = p.getDescricao();
                             valorAdicionalPeriodo = 0;
                             
@@ -170,7 +178,15 @@ public class EncerraQuartoController {
                     periodoEncontrado = periodos.get(0);
                 }
 
-                valorQuarto = periodoEncontrado.getValor();
+                String tipoQuartoEnc = quarto.getTipoQuarto();
+                if (tipoQuartoEnc == null || tipoQuartoEnc.trim().isEmpty()) {
+                    tipoQuartoEnc = quartodao.getTipo(numeroDoQuarto);
+                }
+                String dtRefTarifa = (dataInicio != null && !dataInicio.equals("N/A")) ? dataInicio : horarioQuarto;
+                com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
+                        com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
+                                dtRefTarifa, tipoQuartoEnc, periodoEncontrado.getDescricao(), periodoEncontrado.getValor());
+                valorQuarto = resTar.valorFinal;
                 periodoFinalStr = periodoEncontrado.getDescricao();
                 valorAdicionalPeriodo = 0;
 
