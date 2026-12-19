@@ -868,7 +868,7 @@ public class TelaPrincipalController {
             }
             com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
                     com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
-                            horarioQuarto, tipoQ, periodoEncontrado.getDescricao(), periodoEncontrado.getValor());
+                            quartoEmFoco, horarioQuarto, tipoQ, periodoEncontrado.getDescricao(), periodoEncontrado.getValor());
             valorBase = resTar.valorFinal;
             if (resTar.aplicada) {
                 resumo.put("tarifaEspecial", resTar.nomeTarifa);
@@ -893,7 +893,7 @@ public class TelaPrincipalController {
             String perFallback = status.contains("pernoite") ? "Pernoite" : "Período";
             com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
                     com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
-                            horarioQuarto, tipoQ, perFallback, ocupado.getValorPeriodo());
+                            quartoEmFoco, horarioQuarto, tipoQ, perFallback, ocupado.getValorPeriodo());
             valorBase = resTar.valorFinal;
             if (resTar.aplicada) {
                 resumo.put("tarifaEspecial", resTar.nomeTarifa);

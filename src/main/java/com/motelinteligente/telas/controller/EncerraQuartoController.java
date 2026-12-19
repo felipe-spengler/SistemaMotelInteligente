@@ -121,7 +121,7 @@ public class EncerraQuartoController {
                             String dtRefTarifa = (dataInicio != null && !dataInicio.equals("N/A")) ? dataInicio : horarioQuarto;
                             com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
                                     com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
-                                            dtRefTarifa, tipoQuartoEnc, p.getDescricao(), p.getValor());
+                                            numeroDoQuarto, dtRefTarifa, tipoQuartoEnc, p.getDescricao(), p.getValor());
                             valorQuarto = resTar.valorFinal;
                             periodoFinalStr = p.getDescricao();
                             valorAdicionalPeriodo = 0;
@@ -185,7 +185,7 @@ public class EncerraQuartoController {
                 String dtRefTarifa = (dataInicio != null && !dataInicio.equals("N/A")) ? dataInicio : horarioQuarto;
                 com.motelinteligente.service.TarifaEspecialService.ResultadoTarifa resTar =
                         com.motelinteligente.service.TarifaEspecialService.getInstance().aplicarTarifa(
-                                dtRefTarifa, tipoQuartoEnc, periodoEncontrado.getDescricao(), periodoEncontrado.getValor());
+                                numeroDoQuarto, dtRefTarifa, tipoQuartoEnc, periodoEncontrado.getDescricao(), periodoEncontrado.getValor());
                 valorQuarto = resTar.valorFinal;
                 periodoFinalStr = periodoEncontrado.getDescricao();
                 valorAdicionalPeriodo = 0;

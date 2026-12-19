@@ -1509,6 +1509,32 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         btCadastros.add(btFuncionario);
         btCadastros.add(jMenu2);
 
+        btCadastros.addSeparator();
+
+        JMenuItem menuDatasEspeciais = new javax.swing.JMenuItem();
+        menuDatasEspeciais.setIcon(new javax.swing.ImageIcon(getClass().getResource("/imagens/icon_rela_financeiro.png")));
+        menuDatasEspeciais.setText("Datas Especiais (Tarifas)");
+        menuDatasEspeciais.addActionListener(evt -> {
+            if (!isCargoAdmin()) {
+                JOptionPane.showMessageDialog(this, "Apenas administradores podem gerenciar Datas Especiais.", "Acesso Negado", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            new com.motelinteligente.telas.modernas.DatasEspeciaisModerno().setVisible(true);
+        });
+        btCadastros.add(menuDatasEspeciais);
+
+        JMenuItem menuVitrineOnline = new javax.swing.JMenuItem();
+        menuVitrineOnline.setIcon(new javax.swing.ImageIcon(getClass().getResource("/imagens/icon_editar.png")));
+        menuVitrineOnline.setText("Vitrine Online (Configurar)");
+        menuVitrineOnline.addActionListener(evt -> {
+            if (!isCargoAdmin()) {
+                JOptionPane.showMessageDialog(this, "Apenas administradores podem configurar a Vitrine Online.", "Acesso Negado", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            new com.motelinteligente.telas.modernas.VitrineConfigModerno().setVisible(true);
+        });
+        btCadastros.add(menuVitrineOnline);
+
         jMenuBar1.add(btCadastros);
 
         jMenu2.setIcon(new javax.swing.ImageIcon(
