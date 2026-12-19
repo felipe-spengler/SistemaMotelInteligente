@@ -135,15 +135,8 @@ public class TelaPrincipalController {
                     } else {
                         labelExtra = "LIMPEZA";
                     }
-                    if (minLimpeza >= 25) {
-                        alertaLimpeza = true;
-                        textoAlertaLimpeza = "ATRASADA (" + formatarMinutosCurto(minLimpeza) + ")";
-                        corFundo = new Color(251, 146, 60); // Orange-400 (Alerta de limpeza demorada)
-                        corBorda = new Color(194, 65, 12);  // Orange-700
-                    } else {
-                        corFundo = meuAmarelo;
-                        corBorda = outroAmarelo;
-                    }
+                    corFundo = meuAmarelo;
+                    corBorda = outroAmarelo;
                 } else if (status.equals("reservado")) {
                     labelExtra = "RESERVADO";
                     corFundo = meuAzul;
