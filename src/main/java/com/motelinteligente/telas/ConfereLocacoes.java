@@ -206,7 +206,6 @@ public class ConfereLocacoes extends JFrame {
         lblStatus.setBorder(new EmptyBorder(4, 12, 4, 12));
         lblStatus.setOpaque(true);
         lblStatus.setBackground(new Color(30, 41, 59));
-        lblStatus.putClientProperty(FlatClientProperties.STYLE, "arc: 999");
 
         header.add(titleBox, "growx");
         header.add(lblStatus, "right");

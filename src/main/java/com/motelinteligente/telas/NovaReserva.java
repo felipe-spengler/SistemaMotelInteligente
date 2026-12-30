@@ -154,7 +154,7 @@ public class NovaReserva extends JFrame {
 
         JScrollPane scrollObs = new JScrollPane(campoObs);
         scrollObs.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-        scrollObs.putClientProperty(FlatClientProperties.STYLE, "arc: 8; borderColor: #D1D5DB");
+        scrollObs.setBorder(BorderFactory.createLineBorder(new Color(209, 213, 219), 1, true));
         card.add(scrollObs, "span 2, growx, h 96!");
 
         painelRaiz.add(card, "grow, wrap");

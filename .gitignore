@@ -58,3 +58,7 @@ secrets/
 monitor-cameras/data/
 monitor-cameras/tray-error.log
 
+# Extratos bancários pessoais/empresariais
+extrato*.pdf
+
+

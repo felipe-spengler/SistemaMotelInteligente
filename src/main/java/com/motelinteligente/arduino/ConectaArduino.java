@@ -26,6 +26,13 @@ public class ConectaArduino {
                 t.setDaemon(true);
                 return t;
             });
+    // Fila única serializada para comandos de luz via Serial/Arduino: evita travar a UI esperando ACK
+    private static final java.util.concurrent.ExecutorService SERIAL_LUZ_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "Serial-Luz-Worker");
+                t.setDaemon(true);
+                return t;
+            });
     private static final int UDP_PORTA = 12345;
     private static final int UDP_MAX_TENTATIVAS = 3;
     // Janela anti-duplicidade dos ESP32 é 1500ms:
@@ -276,30 +283,33 @@ public class ConectaArduino {
             if ("REDE_LOCAL".equalsIgnoreCase(tipoPortao)) {
                 enviarUDP(cmd);
             } else if (config.isFlagArduino() && CacheDados.getArduinoPort() != null) {
-                synchronized (ConectaArduino.class) {
-                    try {
-                        limparBufferArduino();
-                        byte[] msg = cmd.getBytes();
-                        CacheDados.getArduinoPort().writeBytes(msg, msg.length);
-                        if (!ocultarLogLuz) {
-                            logger.info("Comando de luz enviado para o Arduino: " + cmd.trim());
-                        }
-                        
-                        String expectedAck = cmd.trim() + "-OK";
-                        boolean sucesso = aguardarRespostaEspecifica(expectedAck, 1000);
-                        if (sucesso) {
-                            if (!ocultarLogLuz) {
-                                logger.info("Confirmação do comando de luz recebida: " + expectedAck);
+                final boolean ocultar = ocultarLogLuz;
+                SERIAL_LUZ_EXECUTOR.submit(() -> {
+                    synchronized (ConectaArduino.class) {
+                        try {
+                            limparBufferArduino();
+                            byte[] msg = cmd.getBytes();
+                            CacheDados.getArduinoPort().writeBytes(msg, msg.length);
+                            if (!ocultar) {
+                                logger.info("Comando de luz enviado para o Arduino: " + cmd.trim());
                             }
-                        } else {
-                            if (!ocultarLogLuz) {
-                                logger.warn("Timeout aguardando confirmação do comando de luz: " + expectedAck);
+                            
+                            String expectedAck = cmd.trim() + "-OK";
+                            boolean sucesso = aguardarRespostaEspecifica(expectedAck, 1000);
+                            if (sucesso) {
+                                if (!ocultar) {
+                                    logger.info("Confirmação do comando de luz recebida: " + expectedAck);
+                                }
+                            } else {
+                                if (!ocultar) {
+                                    logger.warn("Timeout aguardando confirmação do comando de luz: " + expectedAck);
+                                }
                             }
+                        } catch (Exception e) {
+                            logger.error("Erro ao enviar comando de luz para o Arduino: ", e);
                         }
-                    } catch (Exception e) {
-                        logger.error("Erro ao enviar comando de luz para o Arduino: ", e);
                     }
-                }
+                });
             }
         }
     }

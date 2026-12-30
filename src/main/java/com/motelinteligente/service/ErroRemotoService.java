@@ -95,7 +95,14 @@ public final class ErroRemotoService {
         }
 
         String classeLimpa = truncar(classeOrigem != null ? classeOrigem.trim() : "Desconhecida", 175);
-        String msgLimpa = truncar(mensagem != null && !mensagem.trim().isEmpty() ? mensagem.trim() : "(sem mensagem)", 590);
+        String msgBase = (mensagem != null && !mensagem.trim().isEmpty()) ? mensagem.trim() : null;
+        if (msgBase == null && stacktrace != null && !stacktrace.trim().isEmpty()) {
+            String primeiraLinha = stacktrace.trim().split("\\r?\\n")[0].trim();
+            if (!primeiraLinha.isEmpty()) {
+                msgBase = primeiraLinha;
+            }
+        }
+        String msgLimpa = truncar(msgBase != null ? msgBase : "(sem mensagem)", 590);
         String stackLimpa = truncar(stacktrace, 2800);
         String nivelLimpo = truncar(nivel != null ? nivel.trim().toUpperCase() : "ERROR", 15);
         String hash = calcularAssinatura(classeLimpa, msgLimpa);

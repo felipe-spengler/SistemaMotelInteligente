@@ -754,7 +754,7 @@ public class EncerraQuarto extends javax.swing.JFrame {
         }
         
         if (principal != null) {
-            SwingUtilities.invokeLater(() -> principal.mostraQuartos());
+            principal.atualizarTelaInstantaneo();
         }
     }
 
@@ -1826,7 +1826,7 @@ public class EncerraQuarto extends javax.swing.JFrame {
             JOptionPane.showMessageDialog(null, "Desistencia Salva! ");
             outraTela.dispose();
             if (principal != null) {
-                SwingUtilities.invokeLater(() -> principal.mostraQuartos());
+                principal.atualizarTelaInstantaneo();
             }
             this.dispose();
         } else {
@@ -1937,7 +1937,7 @@ public class EncerraQuarto extends javax.swing.JFrame {
 
         outraTela.dispose();
         if (principal != null) {
-            SwingUtilities.invokeLater(() -> principal.mostraQuartos());
+            principal.atualizarTelaInstantaneo();
         }
         this.dispose();
 
@@ -2745,7 +2745,7 @@ public class EncerraQuarto extends javax.swing.JFrame {
         }
         controller.salvarPreVendidos(lista);
         if (principal != null) {
-            SwingUtilities.invokeLater(() -> principal.mostraQuartos());
+            principal.atualizarTelaInstantaneo();
         }
     }
 

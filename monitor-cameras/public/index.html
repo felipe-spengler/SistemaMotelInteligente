@@ -30,6 +30,7 @@
         <button class="nav-tab active" data-tab="buscar" onclick="trocarAba('buscar')">🔍 Selecionar Dias &amp; Turnos</button>
         <button class="nav-tab" data-tab="relatorios" onclick="trocarAba('relatorios')">🎬 Relatórios &amp; Vídeos IA <span class="tab-count" id="cntRelatorios">0</span></button>
         <button class="nav-tab" data-tab="aovivo" onclick="trocarAba('aovivo')">📷 Câmera Ao Vivo</button>
+        <button class="nav-tab" data-tab="acessos" onclick="trocarAba('acessos')">👥 Acessos &amp; Usuários <span class="tab-count" id="cntOnlineDvr">0</span></button>
         <button class="nav-tab" data-tab="config" onclick="trocarAba('config')">⚙ Configurações</button>
     </div>
 </nav>
@@ -160,7 +161,155 @@
         </div>
     </section>
 
-    <!-- ==================== ABA 4: CONFIGURAÇÕES ==================== -->
+    <!-- ==================== ABA 4: ACESSOS & USUÁRIOS DO DVR ==================== -->
+    <section id="pane-acessos" class="pane hidden">
+
+        <!-- Online Agora + Info de Conexão ISIC -->
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3>🟢 Conectados no DVR Agora &amp; Dados do App (ISIC Lite)</h3>
+                    <small style="color:var(--muted);">Mostra quem está assistindo ao vivo neste instante e os dados para cadastrar novos celulares</small>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <span class="pill" id="pillSerialDvr">Serial: ...</span>
+                    <button class="btn btn-sm" onclick="copiarSerialDvr()">📋 Copiar Serial</button>
+                    <button class="btn btn-primary btn-sm" onclick="carregarAcessosDvr()">↻ Atualizar Agora</button>
+                </div>
+            </div>
+            <div class="panel-body" id="listaSessoesAtivas">
+                <div class="empty-mini">Clique em <b>Atualizar Agora</b> para consultar o DVR...</div>
+            </div>
+        </div>
+
+        <!-- Contas do DVR + Formulário Criar/Editar -->
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3>🔑 Usuários e Senhas do DVR Intelbras</h3>
+                    <small style="color:var(--muted);">Crie 1 usuário por pessoa para saber exatamente quem abriu as câmeras • Ao trocar a senha do <code>admin</code>, o sistema atualiza automaticamente aqui também</small>
+                </div>
+                <button class="btn btn-sm" onclick="limparFormUsuarioDvr()">+ Novo Usuário</button>
+            </div>
+            <div class="panel-body">
+                <div id="listaUsuariosDvr" style="margin-bottom:18px;">
+                    <div class="empty-mini">Carregando usuários do DVR...</div>
+                </div>
+
+                <!-- Formulário Criar / Editar Usuário -->
+                <div class="dvr-form-box">
+                    <div class="dvr-form-head">
+                        <strong id="lblTituloFormUsr">➕ Criar Novo Usuário no DVR</strong>
+                        <button type="button" class="btn btn-sm hidden" id="btnCancelarEditUsr" onclick="limparFormUsuarioDvr()">Cancelar Edição</button>
+                    </div>
+                    <div class="form-grid" style="padding:14px 0 6px;">
+                        <div class="field">
+                            <label>Usuário (login sem espaços) *</label>
+                            <input type="text" id="usrNome" placeholder="Ex: felipe, gerente, esposa">
+                        </div>
+                        <div class="field" id="wrapUsrSenha">
+                            <label>Senha (8+ letras e números) *</label>
+                            <input type="password" id="usrSenha" placeholder="Ex: Motel2027!">
+                        </div>
+                        <div class="field">
+                            <label>Perfil de Permissão</label>
+                            <select id="usrGrupo" onchange="alternarPermissoesFormUsr()">
+                                <option value="user">Visualizador (somente ver câmeras — recomendado)</option>
+                                <option value="admin">Administrador (acesso total ao DVR)</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>Pessoa / Observação</label>
+                            <input type="text" id="usrMemo" placeholder="Ex: Celular Maria">
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:18px;flex-wrap:wrap;padding:6px 0 12px;">
+                        <label class="chk-inline" id="wrapUsrReplay">
+                            <input type="checkbox" id="usrReplay" checked>
+                            Pode reproduzir gravações antigas (Replay)
+                        </label>
+                        <label class="chk-inline">
+                            <input type="checkbox" id="usrSharable">
+                            Permitir vários aparelhos ao mesmo tempo (desmarcado = só 1 celular por vez!)
+                        </label>
+                    </div>
+
+                    <div id="wrapUsrCanais" style="margin-bottom:14px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                            <span style="font-size:0.78rem;font-weight:700;color:var(--muted);">Câmeras liberadas para este usuário:</span>
+                            <div style="display:flex;gap:6px;">
+                                <button type="button" class="btn btn-sm" onclick="marcarCanaisUsr('todas')">Todas (1–16)</button>
+                                <button type="button" class="btn btn-sm" onclick="marcarCanaisUsr('recepcao')">Só Recepção (5)</button>
+                                <button type="button" class="btn btn-sm" onclick="marcarCanaisUsr('nenhuma')">Limpar</button>
+                            </div>
+                        </div>
+                        <div class="canais-grid" id="gridCanaisUsr"></div>
+                    </div>
+
+                    <div style="display:flex;justify-content:flex-end;gap:8px;">
+                        <button type="button" class="btn btn-success" id="btnSalvarUsrDvr" onclick="salvarUsuarioDvr()">✓ Criar Usuário no DVR</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Histórico de Acessos (Logs) -->
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h3>📜 Histórico de Logins no DVR</h3>
+                    <small style="color:var(--muted);">Acesso via ISIC Lite no 4G/externo aparece como <code>127.0.0.1</code> • Usuários separados permitem identificar exatamente quem entrou</small>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="selDiasLogs" class="ctrl-input" onchange="carregarAcessosDvr()">
+                        <option value="7">Últimos 7 dias</option>
+                        <option value="15" selected>Últimos 15 dias</option>
+                        <option value="30">Últimos 30 dias</option>
+                    </select>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div id="resumoLogsDvr" style="margin-bottom:16px;"></div>
+                <details>
+                    <summary style="cursor:pointer;font-size:0.84rem;font-weight:700;color:#93c5fd;margin-bottom:8px;">
+                        Ver linha do tempo dos últimos eventos (Login / Logoff)
+                    </summary>
+                    <div id="timelineLogsDvr" class="timeline-list" style="max-height:320px;overflow-y:auto;"></div>
+                </details>
+            </div>
+        </div>
+    </section>
+
+    <!-- Modal Trocar Senha DVR -->
+    <div id="modalSenhaDvr" class="modal-backdrop">
+        <div class="modal-img-box" style="max-width:460px;">
+            <div class="modal-img-head">
+                <span id="lblModalSenhaTit">🔑 Alterar Senha do Usuário</span>
+                <button class="btn btn-sm" onclick="fecharModalSenhaDvr()">✕</button>
+            </div>
+            <div class="panel-body">
+                <input type="hidden" id="senhaUsrAlvo">
+                <div id="avisoSenhaAdmin" class="hidden" style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fde68a;border-radius:10px;padding:10px 12px;font-size:0.8rem;margin-bottom:12px;">
+                    ⚠ Ao trocar a senha do <b>admin</b>, qualquer celular/app antigo que usava a senha velha perde acesso imediatamente. Este monitor atualizará a própria configuração automaticamente!
+                </div>
+                <div class="field" style="margin-bottom:12px;">
+                    <label>Nova Senha (mín. 8 caracteres com letras e números)</label>
+                    <input type="password" id="novaSenhaDvr" placeholder="Digite a nova senha">
+                </div>
+                <div class="field" style="margin-bottom:16px;">
+                    <label>Confirmar Nova Senha</label>
+                    <input type="password" id="confirmarSenhaDvr" placeholder="Repita a nova senha">
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                    <button class="btn" onclick="fecharModalSenhaDvr()">Cancelar</button>
+                    <button class="btn btn-success" id="btnConfirmarSenhaDvr" onclick="confirmarTrocaSenhaDvr()">✓ Salvar Nova Senha</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 5: CONFIGURAÇÕES ==================== -->
     <section id="pane-config" class="pane hidden">
         <div class="panel">
             <div class="panel-head">

@@ -67,9 +67,11 @@ function trocarAba(tab) {
     document.getElementById('pane-buscar').classList.toggle('hidden', tab !== 'buscar');
     document.getElementById('pane-relatorios').classList.toggle('hidden', tab !== 'relatorios');
     document.getElementById('pane-aovivo').classList.toggle('hidden', tab !== 'aovivo');
+    document.getElementById('pane-acessos').classList.toggle('hidden', tab !== 'acessos');
     document.getElementById('pane-config').classList.toggle('hidden', tab !== 'config');
     if (tab === 'relatorios') carregarRelatorios();
     if (tab === 'aovivo') atualizarSnapshotLive();
+    if (tab === 'acessos') carregarAcessosDvr();
     if (tab === 'config') preencherConfigForm();
 }
 
@@ -507,6 +509,329 @@ async function salvarConfig() {
         carregarTudo();
     } catch (e) {
         toast('Erro ao salvar: ' + e.message, 'err');
+    }
+}
+
+// ==================== ACESSOS, SESSÕES ATIVAS & USUÁRIOS DO DVR ====================
+let acessosData = null;
+let usuarioEditando = null;
+
+function inicializarGridCanaisUsr() {
+    const grid = document.getElementById('gridCanaisUsr');
+    if (!grid || grid.childElementCount > 0) return;
+    let html = '';
+    for (let i = 1; i <= 16; i++) {
+        html += `<label class="canal-chip"><input type="checkbox" class="chk-canal-usr" value="${i}" checked> Cam ${String(i).padStart(2, '0')}</label>`;
+    }
+    grid.innerHTML = html;
+}
+
+function marcarCanaisUsr(modo) {
+    document.querySelectorAll('.chk-canal-usr').forEach(cb => {
+        const n = Number(cb.value);
+        if (modo === 'todas') cb.checked = true;
+        else if (modo === 'nenhuma') cb.checked = false;
+        else if (modo === 'recepcao') cb.checked = (n === 5);
+    });
+}
+
+function alternarPermissoesFormUsr() {
+    const ehAdmin = document.getElementById('usrGrupo').value === 'admin';
+    document.getElementById('wrapUsrCanais').classList.toggle('hidden', ehAdmin);
+    document.getElementById('wrapUsrReplay').classList.toggle('hidden', ehAdmin);
+}
+
+function copiarSerialDvr() {
+    const serial = acessosData?.dvr?.serial || statusData?.config?.dvr?.serial || '';
+    if (!serial) return toast('Serial não configurado.', 'err');
+    navigator.clipboard.writeText(serial)
+        .then(() => toast(`Serial ${serial} copiado!`))
+        .catch(() => prompt('Copie o serial:', serial));
+}
+
+async function carregarAcessosDvr() {
+    inicializarGridCanaisUsr();
+    const dias = Number(document.getElementById('selDiasLogs')?.value) || 15;
+    const sessWrap = document.getElementById('listaSessoesAtivas');
+    if (sessWrap) sessWrap.innerHTML = '<div class="empty-mini">Consultando DVR...</div>';
+
+    try {
+        const res = await fetch(`api/dvr/acessos?dias=${dias}`);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro || 'Erro ao consultar DVR');
+        acessosData = data;
+
+        const pillSer = document.getElementById('pillSerialDvr');
+        if (pillSer) {
+            pillSer.textContent = `Serial: ${data.dvr.serial || '—'} • IP: ${data.dvr.ip} • TCP: ${data.dvr.portaTcp}`;
+            pillSer.className = 'pill ok';
+        }
+
+        // Sessões ativas (exclui nossa própria consulta CGI só para contagem clara, mas exibe todas)
+        const sessoes = data.sessoesAtivas || [];
+        const appsOnline = sessoes.filter(s => s.tipoCliente !== 'CGI' && s.ip !== 'Local');
+        const cntEl = document.getElementById('cntOnlineDvr');
+        if (cntEl) cntEl.textContent = String(appsOnline.length);
+
+        if (!sessoes.length) {
+            sessWrap.innerHTML = '<div class="empty-mini">Nenhuma sessão ativa no DVR agora.</div>';
+        } else {
+            sessWrap.innerHTML = `
+                <div style="overflow-x:auto;">
+                    <table class="dvr-table">
+                        <thead>
+                            <tr><th>Usuário</th><th>Origem / Dispositivo</th><th>Tipo</th><th>Conectado desde</th></tr>
+                        </thead>
+                        <tbody>
+                            ${sessoes.map(s => {
+                                const badgeTipo = s.tipoCliente === 'GUI'
+                                    ? '<span class="badge badge-ERRO">Monitor Local</span>'
+                                    : (s.tipoCliente === 'CGI'
+                                        ? '<span class="badge badge-NORMAL">Monitor IA (este PC)</span>'
+                                        : '<span class="badge badge-ATENCAO">App / Rede (' + esc(s.tipoCliente || 'TCP') + ')</span>');
+                                return `<tr>
+                                    <td><strong>${esc(s.nome)}</strong> <span style="color:var(--muted);font-size:0.74rem;">(${esc(s.grupo)})</span></td>
+                                    <td>${esc(s.origem)}</td>
+                                    <td>${badgeTipo}</td>
+                                    <td style="font-family:monospace;font-size:0.8rem;">${esc(s.loginEm)}</td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+        }
+
+        // Tabela de Usuários do DVR
+        const usrWrap = document.getElementById('listaUsuariosDvr');
+        const usuarios = data.usuarios || [];
+        if (!usuarios.length) {
+            usrWrap.innerHTML = '<div class="empty-mini">Nenhum usuário retornado pelo DVR.</div>';
+        } else {
+            usrWrap.innerHTML = `
+                <div style="overflow-x:auto;">
+                    <table class="dvr-table">
+                        <thead>
+                            <tr>
+                                <th>Usuário</th>
+                                <th>Perfil</th>
+                                <th>Permissões</th>
+                                <th>Simultâneo</th>
+                                <th>Última Troca Senha</th>
+                                <th style="text-align:right;">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${usuarios.map(u => {
+                                const ehAdmin = u.grupo === 'admin';
+                                const protegido = u.reserved || u.nome.toLowerCase() === 'admin' || u.nome.toLowerCase() === (data.dvr.usuarioAtual || '').toLowerCase();
+                                const permTxt = ehAdmin
+                                    ? 'Acesso Total (Admin)'
+                                    : `${u.canaisMonitor.length} câmera(s) • Gravações: ${u.podeReplay ? 'Sim' : 'Não'}`;
+                                return `<tr>
+                                    <td>
+                                        <strong>${esc(u.nome)}</strong>
+                                        ${u.memo ? `<div style="font-size:0.74rem;color:var(--muted);">${esc(u.memo)}</div>` : ''}
+                                    </td>
+                                    <td><span class="badge ${ehAdmin ? 'badge-ALERTA' : 'badge-NORMAL'}">${ehAdmin ? 'Admin' : 'Visualizador'}</span></td>
+                                    <td style="font-size:0.79rem;color:#cbd5e1;">${esc(permTxt)}</td>
+                                    <td><span class="badge ${u.sharable ? 'badge-ATENCAO' : 'badge-NORMAL'}">${u.sharable ? 'Vários aparelhos' : '1 aparelho'}</span></td>
+                                    <td style="font-family:monospace;font-size:0.77rem;color:var(--muted);">${esc(u.senhaAlteradaEm || '—')}</td>
+                                    <td style="text-align:right;white-space:nowrap;">
+                                        <button class="btn btn-sm" onclick="abrirModalSenhaDvr('${esc(u.nome)}')" title="Trocar senha">🔑 Senha</button>
+                                        <button class="btn btn-sm" onclick="editarUsuarioDvr('${esc(u.nome)}')" title="Editar permissões">✏ Editar</button>
+                                        ${protegido ? '' : `<button class="btn btn-danger btn-sm" onclick="excluirUsuarioDvr('${esc(u.nome)}')" title="Excluir usuário">🗑</button>`}
+                                    </td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+        }
+
+        // Resumo dos Logs de Acesso
+        const resumo = data.logs?.resumo || [];
+        const resWrap = document.getElementById('resumoLogsDvr');
+        if (!resumo.length) {
+            resWrap.innerHTML = `<div class="empty-mini">Nenhum login registrado nos últimos ${dias} dias.</div>`;
+        } else {
+            resWrap.innerHTML = `
+                <div style="overflow-x:auto;">
+                    <table class="dvr-table">
+                        <thead>
+                            <tr><th>Origem / IP</th><th>Usuário</th><th>Qtd. Logins</th><th>Primeiro Acesso</th><th>Último Acesso</th></tr>
+                        </thead>
+                        <tbody>
+                            ${resumo.map(r => `<tr>
+                                <td><strong>${esc(r.origem)}</strong></td>
+                                <td><span class="badge badge-NORMAL">${esc(r.usuario)}</span></td>
+                                <td><strong>${r.qtdLogins}x</strong></td>
+                                <td style="font-family:monospace;font-size:0.78rem;color:var(--muted);">${esc(r.primeiro)}</td>
+                                <td style="font-family:monospace;font-size:0.78rem;">${esc(r.ultimo)}</td>
+                            </tr>`).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+        }
+
+        // Timeline detalhada
+        const eventos = data.logs?.eventos || [];
+        const tlWrap = document.getElementById('timelineLogsDvr');
+        tlWrap.innerHTML = eventos.length
+            ? eventos.map(ev => `
+                <div class="timeline-row">
+                    <span style="font-family:monospace;color:#93c5fd;min-width:142px;">${esc(ev.tempo)}</span>
+                    <span class="badge ${/Logado|Login/i.test(ev.tipo) ? 'badge-NORMAL' : 'badge-ERRO'}">${esc(ev.tipo)}</span>
+                    <strong>${esc(ev.usuario)}</strong>
+                    <span style="color:var(--muted);">• ${esc(ev.origem)}</span>
+                </div>`).join('')
+            : '<div class="empty-mini">Sem eventos no período.</div>';
+    } catch (e) {
+        toast('Erro ao consultar DVR: ' + e.message, 'err');
+        if (sessWrap) sessWrap.innerHTML = `<div class="empty-mini" style="color:#fca5a5;">${esc(e.message)}</div>`;
+    }
+}
+
+function editarUsuarioDvr(nome) {
+    const u = (acessosData?.usuarios || []).find(x => x.nome === nome);
+    if (!u) return;
+    inicializarGridCanaisUsr();
+    usuarioEditando = u.nome;
+
+    document.getElementById('lblTituloFormUsr').textContent = `✏ Editando Permissões de "${u.nome}"`;
+    document.getElementById('btnCancelarEditUsr').classList.remove('hidden');
+    document.getElementById('btnSalvarUsrDvr').textContent = '✓ Salvar Alterações';
+
+    const inpNome = document.getElementById('usrNome');
+    inpNome.value = u.nome;
+    inpNome.disabled = true;
+
+    document.getElementById('wrapUsrSenha').classList.add('hidden');
+    const selGrp = document.getElementById('usrGrupo');
+    selGrp.value = u.grupo === 'admin' ? 'admin' : 'user';
+    selGrp.disabled = (u.nome.toLowerCase() === 'admin');
+
+    document.getElementById('usrMemo').value = u.memo || '';
+    document.getElementById('usrReplay').checked = Boolean(u.podeReplay);
+    document.getElementById('usrSharable').checked = Boolean(u.sharable);
+
+    const setCanais = new Set(u.canaisMonitor || []);
+    document.querySelectorAll('.chk-canal-usr').forEach(cb => {
+        cb.checked = setCanais.size === 0 ? true : setCanais.has(Number(cb.value));
+    });
+    alternarPermissoesFormUsr();
+    document.getElementById('lblTituloFormUsr').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function limparFormUsuarioDvr() {
+    inicializarGridCanaisUsr();
+    usuarioEditando = null;
+    document.getElementById('lblTituloFormUsr').textContent = '➕ Criar Novo Usuário no DVR';
+    document.getElementById('btnCancelarEditUsr').classList.add('hidden');
+    document.getElementById('btnSalvarUsrDvr').textContent = '✓ Criar Usuário no DVR';
+
+    const inpNome = document.getElementById('usrNome');
+    inpNome.value = '';
+    inpNome.disabled = false;
+
+    document.getElementById('wrapUsrSenha').classList.remove('hidden');
+    document.getElementById('usrSenha').value = '';
+
+    const selGrp = document.getElementById('usrGrupo');
+    selGrp.value = 'user';
+    selGrp.disabled = false;
+
+    document.getElementById('usrMemo').value = '';
+    document.getElementById('usrReplay').checked = true;
+    document.getElementById('usrSharable').checked = false;
+    marcarCanaisUsr('todas');
+    alternarPermissoesFormUsr();
+}
+
+async function salvarUsuarioDvr() {
+    const nome = document.getElementById('usrNome').value.trim();
+    const senha = document.getElementById('usrSenha').value;
+    const grupo = document.getElementById('usrGrupo').value;
+    const memo = document.getElementById('usrMemo').value.trim();
+    const podeReplay = document.getElementById('usrReplay').checked;
+    const sharable = document.getElementById('usrSharable').checked;
+    const canais = [...document.querySelectorAll('.chk-canal-usr:checked')].map(cb => Number(cb.value));
+
+    if (!nome) return toast('Informe o nome do usuário.', 'err');
+    if (!usuarioEditando && senha.length < 6) return toast('Informe uma senha com pelo menos 6 caracteres (recomendado 8+ letras e números).', 'err');
+    if (grupo !== 'admin' && !canais.length) return toast('Selecione pelo menos 1 câmera para este usuário.', 'err');
+
+    const btn = document.getElementById('btnSalvarUsrDvr');
+    btn.disabled = true;
+    try {
+        const res = await fetch('api/dvr/usuarios', {
+            method: usuarioEditando ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome, senha, grupo, memo, podeReplay, sharable, canais })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro || 'Erro ao salvar usuário');
+        toast(data.mensagem || 'Usuário salvo no DVR!');
+        limparFormUsuarioDvr();
+        await carregarAcessosDvr();
+    } catch (e) {
+        toast('Erro: ' + e.message, 'err');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function abrirModalSenhaDvr(nome) {
+    document.getElementById('senhaUsrAlvo').value = nome;
+    document.getElementById('lblModalSenhaTit').textContent = `🔑 Alterar Senha de "${nome}"`;
+    document.getElementById('novaSenhaDvr').value = '';
+    document.getElementById('confirmarSenhaDvr').value = '';
+    const ehAtivo = nome.toLowerCase() === (acessosData?.dvr?.usuarioAtual || 'admin').toLowerCase();
+    document.getElementById('avisoSenhaAdmin').classList.toggle('hidden', !ehAtivo);
+    document.getElementById('modalSenhaDvr').classList.add('open');
+}
+
+function fecharModalSenhaDvr() {
+    document.getElementById('modalSenhaDvr').classList.remove('open');
+}
+
+async function confirmarTrocaSenhaDvr() {
+    const nome = document.getElementById('senhaUsrAlvo').value;
+    const novaSenha = document.getElementById('novaSenhaDvr').value;
+    const conf = document.getElementById('confirmarSenhaDvr').value;
+    if (novaSenha.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres (recomendado 8+ com letras e números).', 'err');
+    if (novaSenha !== conf) return toast('As senhas digitadas não coincidem.', 'err');
+
+    const btn = document.getElementById('btnConfirmarSenhaDvr');
+    btn.disabled = true;
+    try {
+        const res = await fetch('api/dvr/usuarios/senha', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome, novaSenha })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro || 'Erro ao trocar senha');
+        toast(data.mensagem || 'Senha alterada com sucesso!');
+        fecharModalSenhaDvr();
+        await carregarAcessosDvr();
+    } catch (e) {
+        toast('Erro: ' + e.message, 'err');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function excluirUsuarioDvr(nome) {
+    if (!confirm(`Deseja realmente excluir o usuário "${nome}" do DVR? Qualquer celular usando esse login perderá o acesso imediatamente.`)) return;
+    try {
+        const res = await fetch(`api/dvr/usuarios?name=${encodeURIComponent(nome)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.erro || 'Erro ao excluir');
+        toast(data.mensagem || 'Usuário excluído!');
+        if (usuarioEditando === nome) limparFormUsuarioDvr();
+        await carregarAcessosDvr();
+    } catch (e) {
+        toast('Erro ao excluir: ' + e.message, 'err');
     }
 }
 

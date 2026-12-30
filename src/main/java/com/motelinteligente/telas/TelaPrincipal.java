@@ -123,6 +123,9 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     private CaixaFrameModerno caixaFrame;
     private java.util.Map<Integer, Quadrado> mapaQuadrados = new java.util.HashMap<>();
     private com.motelinteligente.telas.controller.TelaPrincipalController controller;
+    private final java.util.concurrent.atomic.AtomicLong painelLoadSeq = new java.util.concurrent.atomic.AtomicLong(0);
+    private int ultimoQuartoExibido = -1;
+    private Runnable listenerMudanca;
 
     private class NumOnly extends PlainDocument {
 
@@ -265,8 +268,20 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         return quartoEmFoco;
     }
 
+    public void atualizarTelaInstantaneo() {
+        Runnable r = () -> {
+            mostraQuartos();
+            focoQuarto();
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            r.run();
+        } else {
+            SwingUtilities.invokeLater(r);
+        }
+    }
+
     public void focoQuarto() {
-        SwingUtilities.invokeLater(() -> {
+        Runnable r = () -> {
             if (quartoEmFoco == 0) {
                 quartoEmFoco = 0;
             }
@@ -274,7 +289,12 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                 controller.destacarQuartoSelecionado(quartoEmFoco);
             }
             alteraPainel();
-        });
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            r.run();
+        } else {
+            SwingUtilities.invokeLater(r);
+        }
     }
 
     // Métodos de lógica movidos para o controller
@@ -342,89 +362,182 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     }
 
     public void alteraPainel() {
+        final long seq = painelLoadSeq.incrementAndGet();
+        final int alvoQuarto = quartoEmFoco;
 
         txtPessoas.setText("2");
         CacheDados cache = CacheDados.getInstancia();
-        CarregaQuarto quarto = cache.getCacheQuarto().get(quartoEmFoco);
-        if (quartoEmFoco > 0) {
+        CarregaQuarto quarto = cache.getCacheQuarto().get(alvoQuarto);
+        if (alvoQuarto <= 0 || quarto == null) {
+            return;
+        }
 
-            String status = quarto.getStatusQuarto();
-            DefaultTableModel modelo = (DefaultTableModel) tabela1.getModel();
+        final String status = quarto.getStatusQuarto() != null ? quarto.getStatusQuarto() : "";
+        final String horaStatusSnapshot = quarto.getHoraStatus();
+        DefaultTableModel modelo = (DefaultTableModel) tabela1.getModel();
+
+        // 1) Pintura IMEDIATA (0 ms, sem consultas ao banco) para feedback visual instantâneo
+        Color corStatus;
+        if ("livre".equals(status)) {
+            corStatus = new Color(34, 197, 94); // Green-500 (Livre)
+        } else if ("manutencao".equals(status)) {
+            corStatus = new Color(100, 116, 139); // Slate-500 (Manutenção)
+        } else if ("reservado".equals(status)) {
+            corStatus = new Color(59, 130, 246); // Blue-500 (Reservado)
+        } else if ("limpeza".equals(status)) {
+            corStatus = new Color(250, 204, 21); // Yellow-400 (Limpeza)
+        } else if (status.contains("ocupado")) {
+            corStatus = status.contains("pernoite")
+                    ? new Color(147, 51, 234) // Purple-600 (Pernoite)
+                    : new Color(239, 68, 68); // Red-500 (Período)
+        } else {
+            corStatus = this.painelSecundario.getBackground();
+        }
+
+        this.painelSecundario.setBackground(corStatus);
+        this.painelSecundario2.setBackground(Color.WHITE);
+        aplicarContrastePainelSecundario(corStatus);
+        lblNumero.setText(String.format("%02d", alvoQuarto));
+
+        if (!status.contains("ocupado")) {
+            ultimoQuartoExibido = alvoQuarto;
             modelo.setNumRows(0);
             txtDescontoNegociado.setText("0,00");
             txtAntecipado.setText("0,00");
-            if (!status.equals("ocupado")) {
-                setaLabel();
-                botaoTroca.setVisible(false);
-            }
-
+            setaLabel();
+            botaoTroca.setVisible(false);
             txtPessoas.setEnabled(false);
-            Color corStatus;
-            if (status.equals("livre")) {
-                corStatus = new Color(34, 197, 94); // Green-500 (Livre)
-                botaoStatus.setEnabled(true);
-                alteradorPaineis.setEnabledAt(1, false);
-                iniciar();
-            } else if (status.equals("manutencao")) {
-                corStatus = new Color(100, 116, 139); // Slate-500 (Manutenção)
-                botaoStatus.setEnabled(true);
-                alteradorPaineis.setEnabledAt(1, false);
-                iniciar();
-            } else if (status.equals("reservado")) {
-                corStatus = new Color(59, 130, 246); // Blue-500 (Reservado)
-                botaoStatus.setEnabled(true);
-                alteradorPaineis.setEnabledAt(1, false);
-                iniciar();
-            } else if (status.equals("limpeza")) {
-                corStatus = new Color(250, 204, 21); // Yellow-400 (Limpeza)
-                botaoStatus.setEnabled(true);
-                alteradorPaineis.setEnabledAt(1, false);
-                iniciar();
-            } else if (status.contains("ocupado")) {
-                finalizar();
-                botaoTroca.setVisible(true);
+            botaoStatus.setEnabled(true);
+            alteradorPaineis.setEnabledAt(1, false);
+            iniciar();
+            painelSecundario.revalidate();
+            painelSecundario.repaint();
+            return;
+        }
 
-                alteradorPaineis.setEnabledAt(1, true);
-                botaoStatus.setEnabled(true);
-                txtPessoas.setEnabled(true);
-                if (cache.getCacheOcupado().get(quartoEmFoco).getNumeroPessoas() == 0) {
-                    cache.getCacheOcupado().get(quartoEmFoco).setNumeroPessoas(2);
-                    txtPessoas.setText(String.valueOf(2));
-                } else {
-                    txtPessoas.setText(String.valueOf(cache.getCacheOcupado().get(quartoEmFoco).getNumeroPessoas()));
+        // Ocupado: exibe controles e cor imediatamente e carrega detalhes financeiros sem travar a tela
+        boolean trocouDeQuarto = (ultimoQuartoExibido != alvoQuarto);
+        ultimoQuartoExibido = alvoQuarto;
+        if (trocouDeQuarto) {
+            modelo.setNumRows(0);
+            txtDescontoNegociado.setText("0,00");
+            txtAntecipado.setText("0,00");
+            lblValorConsumo.setText("-");
+            lblValorQuarto.setText("-");
+            lblHoraAdicional.setText("-");
+        }
+
+        finalizar();
+        botaoTroca.setVisible(true);
+        alteradorPaineis.setEnabledAt(1, true);
+        botaoStatus.setEnabled(true);
+        txtPessoas.setEnabled(true);
+
+        DadosOcupados ocupCache = cache.getCacheOcupado().get(alvoQuarto);
+        int pessoasIniciais = 2;
+        if (ocupCache != null) {
+            if (ocupCache.getNumeroPessoas() == 0) {
+                ocupCache.setNumeroPessoas(2);
+            }
+            pessoasIniciais = ocupCache.getNumeroPessoas();
+        }
+        txtPessoas.setText(String.valueOf(pessoasIniciais));
+        if (horaStatusSnapshot != null && !horaStatusSnapshot.isEmpty()) {
+            lblEntrada.setText(formatarData(horaStatusSnapshot));
+        }
+
+        painelSecundario.revalidate();
+        painelSecundario.repaint();
+
+        final int numPessoasFinal = pessoasIniciais;
+        new javax.swing.SwingWorker<java.util.Map<String, Object>, Void>() {
+            @Override
+            protected java.util.Map<String, Object> doInBackground() {
+                java.util.Map<String, Object> res = new java.util.HashMap<>();
+                DadosOcupados ocup = cache.getCacheOcupado().get(alvoQuarto);
+                if (ocup == null) {
+                    cache.carregarOcupado(alvoQuarto);
+                    ocup = cache.getCacheOcupado().get(alvoQuarto);
                 }
-                
-                int idLoca = cache.getCacheOcupado().get(quartoEmFoco).getIdLoca();
-                if (idLoca == 0) {
-                    DadosOcupados quartoOcupado = cache.getCacheOcupado().get(quartoEmFoco);
-                    int novoID = new fquartos().getIdLocacao(quartoEmFoco);
-                    quartoOcupado.setIdLoca(novoID);
-                    cache.getCacheOcupado().put(quartoEmFoco, quartoOcupado);
-                    idLoca = novoID;
+                int idLoca = 0;
+                if (ocup != null) {
+                    idLoca = ocup.getIdLoca();
+                    if (idLoca == 0) {
+                        idLoca = new fquartos().getIdLocacao(alvoQuarto);
+                        ocup.setIdLoca(idLoca);
+                        cache.getCacheOcupado().put(alvoQuarto, ocup);
+                    }
                 }
-                atualizaAntecipado(idLoca);
-
-                PeriodoQuarto pAtual = new fquartos().getPeriodoAtual(quartoEmFoco);
-                corStatus = new Color(239, 68, 68); // Red-500 (Período)
-
-                // Verifica se é pernoite pelo objeto período OU pela string de status (Fallback)
-                if ((pAtual != null && pAtual.isPernoite()) || status.contains("pernoite")) {
-                    corStatus = new Color(147, 51, 234); // Purple-600 (Pernoite)
-                }
-
-                setValorQuarto();
-                populaPrevendidos();
-            } else {
-                corStatus = this.painelSecundario.getBackground();
+                res.put("antecipado", controller.buscarDadosAntecipado(idLoca));
+                res.put("periodoAtual", new fquartos().getPeriodoAtual(alvoQuarto));
+                res.put("resumo", controller.calcularResumoFinanceiro(alvoQuarto, horaStatusSnapshot, numPessoasFinal));
+                res.put("produtos", controller.getProdutosConsumidos(idLoca));
+                return res;
             }
 
-            this.painelSecundario.setBackground(corStatus);
-            this.painelSecundario2.setBackground(Color.WHITE);
-            aplicarContrastePainelSecundario(corStatus);
+            @Override
+            @SuppressWarnings("unchecked")
+            protected void done() {
+                if (painelLoadSeq.get() != seq || quartoEmFoco != alvoQuarto) {
+                    return; // Descarta resposta antiga se o usuário já trocou de suíte ou status
+                }
+                CarregaQuarto qAtual = cache.getCacheQuarto().get(alvoQuarto);
+                if (qAtual == null || qAtual.getStatusQuarto() == null || !qAtual.getStatusQuarto().contains("ocupado")) {
+                    return;
+                }
+                try {
+                    java.util.Map<String, Object> res = get();
 
-            lblNumero.setText(String.format("%02d", quartoEmFoco));
-            painelSecundario.repaint();
-        }
+                    float[] ant = (float[]) res.get("antecipado");
+                    if (ant != null) {
+                        if (ant[2] > 0) {
+                            setLabelNegociadoText("Acréscimo Negociado:");
+                            txtDescontoNegociado.setText(String.format("R$ %.2f", ant[2]));
+                        } else {
+                            setLabelNegociadoText("Desconto Negociado:");
+                            txtDescontoNegociado.setText(String.format("R$ %.2f", ant[1]));
+                        }
+                        txtAntecipado.setText(String.format("R$ %.2f", ant[0]));
+                    }
+
+                    PeriodoQuarto pAtual = (PeriodoQuarto) res.get("periodoAtual");
+                    boolean ehPernoite = (pAtual != null && pAtual.isPernoite()) || qAtual.getStatusQuarto().contains("pernoite");
+                    Color corFinal = ehPernoite ? new Color(147, 51, 234) : new Color(239, 68, 68);
+                    if (!corFinal.equals(painelSecundario.getBackground())) {
+                        painelSecundario.setBackground(corFinal);
+                        aplicarContrastePainelSecundario(corFinal);
+                    }
+
+                    java.util.Map<String, Object> resumo = (java.util.Map<String, Object>) res.get("resumo");
+                    if (resumo != null && !resumo.isEmpty()) {
+                        lblEntrada.setText((String) resumo.get("entradaFormatada"));
+                        lblValorQuarto.setText(String.format("%.2f", (float) resumo.get("valorTotalQuarto")));
+                        lblHoraAdicional.setText(String.format("%.2f", (float) resumo.get("valorExcedente")));
+                    }
+
+                    List<java.util.Map<String, Object>> produtos = (List<java.util.Map<String, Object>>) res.get("produtos");
+                    DefaultTableModel m = (DefaultTableModel) tabela1.getModel();
+                    m.setNumRows(0);
+                    float totalVendido = 0;
+                    if (produtos != null) {
+                        for (java.util.Map<String, Object> p : produtos) {
+                            float total = (float) p.get("valorTotal");
+                            totalVendido += total;
+                            m.addRow(new Object[]{
+                                p.get("quantidade"),
+                                p.get("descricao"),
+                                p.get("valorUnitario"),
+                                total
+                            });
+                        }
+                    }
+                    lblValorConsumo.setText("R$ " + String.format("%.2f", totalVendido));
+                    painelSecundario.repaint();
+                } catch (Exception e) {
+                    logger.error("Erro ao atualizar detalhes do painel secundário da suíte {}", alvoQuarto, e);
+                }
+            }
+        }.execute();
     }
 
     public void populaPrevendidos() {
@@ -478,18 +591,27 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     }
 
     public void iniciar() {
-        SwingUtilities.invokeLater(() -> {
+        Runnable r = () -> {
             botaoEncerrar.setVisible(false);
             botaoIniciar.setVisible(true);
-
-        });
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            r.run();
+        } else {
+            SwingUtilities.invokeLater(r);
+        }
     }
 
     public void finalizar() {
-        SwingUtilities.invokeLater(() -> {
+        Runnable r = () -> {
             botaoEncerrar.setVisible(true);
             botaoIniciar.setVisible(false);
-        });
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            r.run();
+        } else {
+            SwingUtilities.invokeLater(r);
+        }
     }
 
     /**
@@ -1909,6 +2031,13 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         SimpleDateFormat formato = new SimpleDateFormat("dd/MM/yyyy");
         labelData.setText(formato.format(dataSistema));
 
+        // Listener em tempo real: qualquer mudança (local, MQTT, totem, checkout) atualiza cards e painel imediatamente
+        listenerMudanca = () -> SwingUtilities.invokeLater(() -> {
+            configGlobal.getInstance().setMudanca(false);
+            atualizarTelaInstantaneo();
+        });
+        config.adicionarListenerMudanca(listenerMudanca);
+
         // Utiliza java.util.Timer para atualizar a hora a cada 1 segundo de forma fluida
         Timer timer = new Timer();
         timer.scheduleAtFixedRate(new TimerTask() {
@@ -1918,14 +2047,12 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                 String horaFormatada = String.format("%1$tH:%1$tM:%1$tS", Calendar.getInstance());
                 SwingUtilities.invokeLater(() -> labelHora.setText(horaFormatada));
 
-                // 2. Verificações de negócio (apenas se necessário)
+                // 2. Fallback de segurança caso alguma flag ainda esteja ativa
                 configGlobal config = configGlobal.getInstance();
                 if (config.getMudanca()) {
                     SwingUtilities.invokeLater(() -> {
-                        mostraQuartos();
                         config.setMudanca(false);
-                        painelSecundario.repaint();
-                        focoQuarto();
+                        atualizarTelaInstantaneo();
                     });
                 }
             }
@@ -2515,11 +2642,16 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     }
 
     private void verificarReservasProximas() {
+        final boolean[] alterou = {false};
         String textoHTML = com.motelinteligente.service.ReservaService.getInstance().verificarReservasProximas(numQuarto -> {
             mudaStatusNaCache(numQuarto, "reservado", null);
+            alterou[0] = true;
         });
         SwingUtilities.invokeLater(() -> {
             labelReservas.setText(textoHTML);
+            if (alterou[0]) {
+                atualizarTelaInstantaneo();
+            }
         });
     }
 
@@ -2620,6 +2752,10 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     }// GEN-LAST:event_formWindowOpened
 
     public void fecharTela() throws IOException {
+        if (listenerMudanca != null) {
+            configGlobal.getInstance().removerListenerMudanca(listenerMudanca);
+            listenerMudanca = null;
+        }
         if (refreshTimer != null) {
             try { refreshTimer.cancel(); } catch (Exception e) { logger.error("Erro ao cancelar refreshTimer", e); }
         }
@@ -2670,14 +2806,12 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     private void itemReservaActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_itemReservaActionPerformed
         if (quartoEmFoco != 0) {
             controller.colocarReserva(quartoEmFoco);
-            mostraQuartos();
         }
     }// GEN-LAST:event_itemReservaActionPerformed
 
     private void itemManutencaoActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_itemManutencaoActionPerformed
         if (quartoEmFoco != 0) {
             controller.colocarManutencao(quartoEmFoco);
-            mostraQuartos();
         }
     }// GEN-LAST:event_itemManutencaoActionPerformed
 
@@ -3227,8 +3361,6 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
                 menuStatus.show(botaoStatus, 20, 20);
             }
         }
-        quartoClicado(quartoEmFoco);
-        mostraQuartos();
     }// GEN-LAST:event_botaoStatusActionPerformed
 
     private void btDespertadorMouseClicked(java.awt.event.MouseEvent evt) {// GEN-FIRST:event_btDespertadorMouseClicked

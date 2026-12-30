@@ -343,7 +343,7 @@ public class VitrineConfigModerno extends JFrame {
         txtCatDesc.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         txtCatDesc.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
         JScrollPane scDesc = new JScrollPane(txtCatDesc);
-        scDesc.putClientProperty(FlatClientProperties.STYLE, "arc: 8; borderColor: #D1D5DB");
+        scDesc.setBorder(BorderFactory.createLineBorder(new Color(209, 213, 219), 1, true));
         cardEdit.add(scDesc, "span 3, growx, h 96!, wrap 12");
 
         cardEdit.add(EstiloModerno.criarLabel("Itens / Comodidades (separados por vírgula)"), "span 3, wrap 4");

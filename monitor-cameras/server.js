@@ -237,6 +237,15 @@ async function dvrRequestDigest(dvr, reqPath, timeoutMs = 15000) {
     return second;
 }
 
+async function dvrRequestDigestRaw(dvr, reqPath, timeoutMs = 15000) {
+    const first = await httpGetBuffer(dvr.ip, dvr.portaHttp, reqPath, {}, timeoutMs);
+    if (first.statusCode !== 401 || !first.headers['www-authenticate']) {
+        return first;
+    }
+    const authHeader = montarAuthHeader(String(first.headers['www-authenticate']), dvr, reqPath);
+    return httpGetBuffer(dvr.ip, dvr.portaHttp, reqPath, { Authorization: authHeader }, timeoutMs);
+}
+
 async function dvrDownloadDigest(dvr, reqPath, destAbs, timeoutMs = 90000) {
     const first = await httpGetBuffer(dvr.ip, dvr.portaHttp, reqPath, {}, 8000);
     if (first.statusCode === 200) {
@@ -300,6 +309,285 @@ async function capturarSnapshotCanal(canal) {
     const cfg = await garantirDvrOnline();
     const reqPath = `/cgi-bin/snapshot.cgi?channel=${Number(canal) || 5}`;
     return (await dvrRequestDigest(cfg.dvr, reqPath, 5000)).body;
+}
+
+// ==================== ACESSOS, SESSÕES ATIVAS & USUÁRIOS DO DVR ====================
+function classificarOrigemIp(ipAddr) {
+    const ip = String(ipAddr || '').trim();
+    if (!ip) return 'Desconhecido';
+    if (ip === 'Local') return 'Monitor Local do DVR';
+    if (ip === '127.0.0.1') return 'ISIC Lite / Intelbras Cloud (4G/Externo)';
+    if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')) {
+        return `Rede Local / Wi-Fi (${ip})`;
+    }
+    return `Acesso Externo (${ip})`;
+}
+
+async function dvrListarSessoesAtivas(cfg) {
+    const res = await dvrRequestDigest(cfg.dvr, '/cgi-bin/userManager.cgi?action=getActiveUserInfoAll', 8000);
+    const mapa = {};
+    for (const line of res.body.toString('utf8').split(/\r?\n/)) {
+        const m = line.match(/^users\[(\d+)\]\.([^=]+)=(.*)$/);
+        if (m) {
+            mapa[m[1]] = mapa[m[1]] || {};
+            mapa[m[1]][m[2].trim()] = m[3].trim();
+        }
+    }
+    return Object.values(mapa).map(u => ({
+        id: u.Id || '',
+        nome: u.Name || '',
+        grupo: u.Group || '',
+        tipoCliente: u.ClientType || '',
+        ip: u.ClientAddress || '',
+        origem: classificarOrigemIp(u.ClientAddress),
+        loginEm: u.LoginTime || '',
+        sessoes: Number(u.SessionNum) || 1
+    }));
+}
+
+async function dvrListarGrupos(cfg) {
+    const res = await dvrRequestDigest(cfg.dvr, '/cgi-bin/userManager.cgi?action=getGroupInfoAll', 8000);
+    const grupos = {};
+    for (const line of res.body.toString('utf8').split(/\r?\n/)) {
+        const mAuth = line.match(/^group\[(\d+)\]\.AuthorityList\[\d+\]=(.*)$/);
+        if (mAuth) {
+            grupos[mAuth[1]] = grupos[mAuth[1]] || { authorities: [] };
+            grupos[mAuth[1]].authorities.push(mAuth[2].trim());
+            continue;
+        }
+        const m = line.match(/^group\[(\d+)\]\.(Name|Memo|Id)=(.*)$/);
+        if (m) {
+            grupos[m[1]] = grupos[m[1]] || { authorities: [] };
+            grupos[m[1]][m[2]] = m[3].trim();
+        }
+    }
+    return Object.values(grupos);
+}
+
+async function dvrListarUsuarios(cfg) {
+    const res = await dvrRequestDigest(cfg.dvr, '/cgi-bin/userManager.cgi?action=getUserInfoAll', 8000);
+    const mapa = {};
+    for (const line of res.body.toString('utf8').split(/\r?\n/)) {
+        const mAuth = line.match(/^users\[(\d+)\]\.AuthorityList\[\d+\]=(.*)$/);
+        if (mAuth) {
+            mapa[mAuth[1]] = mapa[mAuth[1]] || { authorities: [] };
+            mapa[mAuth[1]].authorities.push(mAuth[2].trim());
+            continue;
+        }
+        const m = line.match(/^users\[(\d+)\]\.(Name|Group|Sharable|Memo|Reserved|PasswordModifiedTime|Id|Type)=(.*)$/);
+        if (m) {
+            mapa[m[1]] = mapa[m[1]] || { authorities: [] };
+            mapa[m[1]][m[2]] = m[3].trim();
+        }
+    }
+    return Object.values(mapa).map(u => {
+        const auths = u.authorities || [];
+        const canaisMonitor = auths
+            .map(a => { const mm = a.match(/^Monitor_(\d+)$/); return mm ? Number(mm[1]) : null; })
+            .filter(Boolean)
+            .sort((a, b) => a - b);
+        const podeReplay = auths.some(a => /^Replay_\d+$/.test(a));
+        return {
+            id: u.Id || '',
+            nome: u.Name || '',
+            grupo: u.Group || 'user',
+            sharable: String(u.Sharable).toLowerCase() === 'true',
+            memo: u.Memo || '',
+            reserved: String(u.Reserved).toLowerCase() === 'true',
+            senhaAlteradaEm: u.PasswordModifiedTime || '',
+            canaisMonitor,
+            podeReplay,
+            authorities: auths
+        };
+    });
+}
+
+async function dvrListarLogsAcesso(cfg, dias = 15) {
+    const dMax = Math.min(Math.max(Number(dias) || 15, 1), 60);
+    const agora = new Date();
+    const inicio = new Date(Date.now() - dMax * 86400000);
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}%20${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+
+    const sf = await dvrRequestDigest(cfg.dvr, `/cgi-bin/log.cgi?action=startFind&condition.StartTime=${fmt(inicio)}&condition.EndTime=${fmt(agora)}&condition.Type=Account`, 10000);
+    const tok = (sf.body.toString('utf8').match(/token=(\d+)/) || [])[1];
+    const todos = [];
+
+    if (tok) {
+        try {
+            for (let p = 0; p < 8; p++) {
+                const df = await dvrRequestDigest(cfg.dvr, `/cgi-bin/log.cgi?action=doFind&token=${tok}&count=100`, 10000);
+                const txt = df.body.toString('utf8');
+                const found = Number((txt.match(/found=(\d+)/) || [])[1] || 0);
+                if (!found) break;
+                const entries = {};
+                let curIdx = null;
+                let curKey = null;
+                for (const l of txt.split(/\r?\n/)) {
+                    const m = l.match(/^items\[(\d+)\]\.(\w+)=(.*)$/);
+                    if (m) {
+                        curIdx = m[1];
+                        curKey = m[2];
+                        entries[curIdx] = entries[curIdx] || {};
+                        entries[curIdx][curKey] = m[3];
+                    } else if (curIdx && curKey === 'Detail') {
+                        entries[curIdx].Detail += '\n' + l;
+                    }
+                }
+                for (const e of Object.values(entries)) todos.push(e);
+                if (found < 100) break;
+            }
+        } finally {
+            await dvrRequestDigest(cfg.dvr, `/cgi-bin/log.cgi?action=stopFind&token=${tok}`, 5000).catch(() => {});
+        }
+    }
+
+    const porChave = {};
+    const eventos = [];
+    for (const it of todos) {
+        const ipM = String(it.Detail || '').match(/IP:\s*([^\s\r\n]+)/i);
+        const ip = ipM ? ipM[1].trim() : 'Local';
+        const usr = String(it.User || '?').trim();
+        const tipo = String(it.Type || '').trim();
+        const tempo = String(it.Time || '').trim();
+
+        eventos.push({ tempo, tipo, usuario: usr, ip, origem: classificarOrigemIp(ip) });
+
+        if (/Logado|Login/i.test(tipo)) {
+            const k = `${ip}|${usr}`;
+            if (!porChave[k]) {
+                porChave[k] = { ip, origem: classificarOrigemIp(ip), usuario: usr, qtdLogins: 0, primeiro: tempo, ultimo: tempo };
+            }
+            porChave[k].qtdLogins++;
+            porChave[k].ultimo = tempo;
+        }
+    }
+
+    const resumo = Object.values(porChave).sort((a, b) => b.qtdLogins - a.qtdLogins);
+    return {
+        dias: dMax,
+        totalEventos: todos.length,
+        resumo,
+        eventos: eventos.reverse().slice(0, 50)
+    };
+}
+
+async function montarListaAutoridades(cfg, grupo, canais, podeReplay) {
+    if (grupo === 'admin') {
+        try {
+            const grupos = await dvrListarGrupos(cfg);
+            const gAdm = grupos.find(g => String(g.Name).toLowerCase() === 'admin');
+            if (gAdm && gAdm.authorities.length) return gAdm.authorities;
+        } catch (_) {}
+        const fallback = [
+            'AuthUserMag', 'AuthSysCfg', 'AuthSysInfo', 'AuthManuCtr', 'AuthBackup',
+            'AuthStoreCfg', 'AuthEventCfg', 'AuthNetCfg', 'AuthRmtDevice', 'AuthSecurity', 'AuthMaintence'
+        ];
+        for (let i = 1; i <= 16; i++) fallback.push(`Monitor_${String(i).padStart(2, '0')}`);
+        for (let i = 1; i <= 16; i++) fallback.push(`Replay_${String(i).padStart(2, '0')}`);
+        return fallback;
+    }
+
+    const listaCanais = Array.isArray(canais) && canais.length
+        ? [...new Set(canais.map(Number).filter(n => n >= 1 && n <= 16))].sort((a, b) => a - b)
+        : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    const auths = [];
+    for (const c of listaCanais) auths.push(`Monitor_${String(c).padStart(2, '0')}`);
+    if (podeReplay) {
+        for (const c of listaCanais) auths.push(`Replay_${String(c).padStart(2, '0')}`);
+    }
+    return auths;
+}
+
+function verificarRespostaDvrOk(res, acaoLabel) {
+    const bodyTxt = res.body.toString('utf8').trim();
+    if (res.statusCode === 200 && /^OK\b/i.test(bodyTxt)) return true;
+    throw new Error(`${acaoLabel} recusado pelo DVR (HTTP ${res.statusCode}${bodyTxt ? ': ' + bodyTxt : ''})`);
+}
+
+async function dvrCriarUsuario(cfg, dados) {
+    const name = String(dados.nome || '').trim();
+    const password = String(dados.senha || '');
+    const group = dados.grupo === 'admin' ? 'admin' : 'user';
+    const sharable = Boolean(dados.sharable);
+    const memo = String(dados.memo || '').trim().slice(0, 60);
+
+    if (!/^[a-zA-Z0-9._-]{2,31}$/.test(name)) {
+        throw new Error('Nome de usuário inválido (use 2 a 31 letras/números, sem espaços).');
+    }
+    if (password.length < 6 || password.length > 32) {
+        throw new Error('A senha deve ter entre 6 e 32 caracteres (recomendado 8+ com letras e números).');
+    }
+
+    const auths = await montarListaAutoridades(cfg, group, dados.canais, Boolean(dados.podeReplay));
+    const params = [
+        `action=addUser`,
+        `user.Name=${encodeURIComponent(name)}`,
+        `user.Password=${encodeURIComponent(password)}`,
+        `user.Group=${encodeURIComponent(group)}`,
+        `user.Sharable=${sharable ? 'true' : 'false'}`,
+        `user.Memo=${encodeURIComponent(memo)}`,
+        ...auths.map((a, idx) => `user.AuthorityList[${idx}]=${encodeURIComponent(a)}`)
+    ];
+    const res = await dvrRequestDigestRaw(cfg.dvr, `/cgi-bin/userManager.cgi?${params.join('&')}`, 10000);
+    verificarRespostaDvrOk(res, 'Criar usuário');
+    return true;
+}
+
+async function dvrModificarUsuario(cfg, dados) {
+    const name = String(dados.nome || '').trim();
+    if (!name) throw new Error('Informe o usuário a editar.');
+    const ehAdminPrincipal = name.toLowerCase() === 'admin';
+    const group = ehAdminPrincipal ? 'admin' : (dados.grupo === 'admin' ? 'admin' : 'user');
+    const sharable = Boolean(dados.sharable);
+    const memo = String(dados.memo || '').trim().slice(0, 60);
+
+    const auths = await montarListaAutoridades(cfg, group, dados.canais, Boolean(dados.podeReplay));
+    const params = [
+        `action=modifyUser`,
+        `name=${encodeURIComponent(name)}`,
+        `user.Name=${encodeURIComponent(name)}`,
+        `user.Group=${encodeURIComponent(group)}`,
+        `user.Sharable=${sharable ? 'true' : 'false'}`,
+        `user.Memo=${encodeURIComponent(memo)}`,
+        ...auths.map((a, idx) => `user.AuthorityList[${idx}]=${encodeURIComponent(a)}`)
+    ];
+    const res = await dvrRequestDigestRaw(cfg.dvr, `/cgi-bin/userManager.cgi?${params.join('&')}`, 10000);
+    verificarRespostaDvrOk(res, 'Atualizar usuário');
+    return true;
+}
+
+async function dvrTrocarSenha(cfg, { nome, novaSenha, senhaAtual }) {
+    const name = String(nome || '').trim();
+    const pwd = String(novaSenha || '');
+    const pwdOld = String(senhaAtual || cfg.dvr.senha || '');
+    if (!name) throw new Error('Informe o nome do usuário.');
+    if (pwd.length < 6 || pwd.length > 32) {
+        throw new Error('A nova senha deve ter entre 6 e 32 caracteres (recomendado 8+ com letras e números).');
+    }
+
+    const reqPath = `/cgi-bin/userManager.cgi?action=modifyPassword&name=${encodeURIComponent(name)}&pwd=${encodeURIComponent(pwd)}&pwdOld=${encodeURIComponent(pwdOld)}`;
+    const res = await dvrRequestDigestRaw(cfg.dvr, reqPath, 10000);
+    verificarRespostaDvrOk(res, 'Alterar senha');
+
+    // Se alterou a senha da conta usada por este monitor, atualiza config.json automaticamente!
+    if (name.toLowerCase() === String(cfg.dvr.usuario || '').toLowerCase()) {
+        const atual = lerConfig();
+        atual.dvr.senha = pwd;
+        salvarConfig(atual);
+        return { configAtualizado: true };
+    }
+    return { configAtualizado: false };
+}
+
+async function dvrExcluirUsuario(cfg, nome) {
+    const name = String(nome || '').trim();
+    if (!name) throw new Error('Informe o usuário para excluir.');
+    if (name.toLowerCase() === 'admin' || name.toLowerCase() === String(cfg.dvr.usuario || '').toLowerCase()) {
+        throw new Error('Por segurança, não é permitido excluir a conta administradora ativa.');
+    }
+    const res = await dvrRequestDigestRaw(cfg.dvr, `/cgi-bin/userManager.cgi?action=deleteUser&name=${encodeURIComponent(name)}`, 10000);
+    verificarRespostaDvrOk(res, 'Excluir usuário');
+    return true;
 }
 
 // ==================== BUSCA DE GRAVAÇÕES COM MOVIMENTO NO HD DO DVR ====================
@@ -979,6 +1267,64 @@ async function handleCamerasRequest(req, res) {
                 enviarJson(res, 502, { ok: false, erro: e.message });
             }
             return;
+        }
+
+        // ==================== API: ACESSOS, SESSÕES ATIVAS & USUÁRIOS DO DVR ====================
+        if (req.method === 'GET' && pathname === '/api/dvr/acessos') {
+            const dias = Number(urlObj.searchParams.get('dias')) || 15;
+            const cfg = await garantirDvrOnline();
+            const [sessoesAtivas, usuarios, logs] = await Promise.all([
+                dvrListarSessoesAtivas(cfg).catch(() => []),
+                dvrListarUsuarios(cfg),
+                dvrListarLogsAcesso(cfg, dias).catch(() => ({ dias, totalEventos: 0, resumo: [], eventos: [] }))
+            ]);
+            return enviarJson(res, 200, {
+                ok: true,
+                dvr: {
+                    ip: cfg.dvr.ip,
+                    portaTcp: cfg.dvr.portaTcp || 37777,
+                    portaHttp: cfg.dvr.portaHttp || 80,
+                    serial: cfg.dvr.serial || '',
+                    usuarioAtual: cfg.dvr.usuario || 'admin'
+                },
+                sessoesAtivas,
+                usuarios,
+                logs
+            });
+        }
+
+        if (req.method === 'POST' && pathname === '/api/dvr/usuarios') {
+            const body = await lerBodyJson(req);
+            const cfg = await garantirDvrOnline();
+            await dvrCriarUsuario(cfg, body);
+            return enviarJson(res, 200, { ok: true, mensagem: `Usuário "${body.nome}" criado no DVR com sucesso!` });
+        }
+
+        if (req.method === 'PUT' && pathname === '/api/dvr/usuarios') {
+            const body = await lerBodyJson(req);
+            const cfg = await garantirDvrOnline();
+            await dvrModificarUsuario(cfg, body);
+            return enviarJson(res, 200, { ok: true, mensagem: `Permissões de "${body.nome}" atualizadas no DVR!` });
+        }
+
+        if (req.method === 'POST' && pathname === '/api/dvr/usuarios/senha') {
+            const body = await lerBodyJson(req);
+            const cfg = await garantirDvrOnline();
+            const r = await dvrTrocarSenha(cfg, body);
+            return enviarJson(res, 200, {
+                ok: true,
+                configAtualizado: r.configAtualizado,
+                mensagem: r.configAtualizado
+                    ? `Senha de "${body.nome}" alterada no DVR e salva automaticamente neste monitor!`
+                    : `Senha de "${body.nome}" alterada no DVR com sucesso!`
+            });
+        }
+
+        if (req.method === 'DELETE' && pathname === '/api/dvr/usuarios') {
+            const nome = urlObj.searchParams.get('name') || '';
+            const cfg = await garantirDvrOnline();
+            await dvrExcluirUsuario(cfg, nome);
+            return enviarJson(res, 200, { ok: true, mensagem: `Usuário "${nome}" removido do DVR!` });
         }
 
         // Busca gravações com movimento no HD do DVR para intervalo de datas + janelas escolhidas (SEM gastar IA!)

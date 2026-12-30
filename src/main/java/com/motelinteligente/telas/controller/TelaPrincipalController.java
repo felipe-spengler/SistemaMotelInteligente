@@ -390,8 +390,7 @@ public class TelaPrincipalController {
                 com.motelinteligente.service.AuditoriaService.registrar(
                         "RECUPERACAO_LOCACAO", "ALTA", quartoEmFoco, locacaoPresa, 0.0,
                         "Quarto " + quartoEmFoco + " recuperado como ocupado devido a locação aberta ID #" + locacaoPresa);
-                view.mostraQuartos();
-                view.focoQuarto();
+                view.atualizarTelaInstantaneo();
             }
             return;
         }
@@ -402,8 +401,7 @@ public class TelaPrincipalController {
                 return;
             }
             mudaStatusNaCache(quartoEmFoco, "ocupado-periodo", null);
-            view.mostraQuartos();
-            view.focoQuarto();
+            view.atualizarTelaInstantaneo();
             new Thread(() -> {
                 try {
                     Thread.sleep(300);
@@ -505,8 +503,7 @@ public class TelaPrincipalController {
                 "TROCA_QUARTO", "MEDIA", numeroNovoQuarto, idLocacao, 0.0,
                 "Locação #" + idLocacao + " transferida da Suíte " + quartoEmFoco + " para a Suíte " + numeroNovoQuarto);
         JOptionPane.showMessageDialog(null, "Troca de quarto realizada com sucesso!");
-        view.focoQuarto();
-        view.mostraQuartos();
+        view.atualizarTelaInstantaneo();
     }
 
     private void zeraAntecipadoTipo(int idLocacao, String tipo) {
@@ -581,8 +578,7 @@ public class TelaPrincipalController {
         }
     }
 
-    public void atualizaAntecipado(int locacao, javax.swing.JTextField txtAntecipado,
-            javax.swing.JTextField txtDescontoNegociado) {
+    public float[] buscarDadosAntecipado(int locacao) {
         float jaRecebeu = 0;
         float valorDesconto = 0;
         float valorAcrescimo = 0;
@@ -594,9 +590,9 @@ public class TelaPrincipalController {
                     while (resultSet.next()) {
                         String tipo = resultSet.getString("tipo");
                         float valor = resultSet.getFloat("valor");
-                        if (tipo.equals("desconto")) {
+                        if ("desconto".equals(tipo)) {
                             valorDesconto += valor;
-                        } else if (tipo.equals("acrescimo")) {
+                        } else if ("acrescimo".equals(tipo)) {
                             valorAcrescimo += valor;
                         } else {
                             jaRecebeu += valor;
@@ -604,19 +600,26 @@ public class TelaPrincipalController {
                     }
                 }
             }
-            if (valorAcrescimo > 0) {
-                view.setLabelNegociadoText("Acréscimo Negociado:");
-                txtDescontoNegociado.setText(String.format("R$ %.2f", valorAcrescimo));
-            } else {
-                view.setLabelNegociadoText("Desconto Negociado:");
-                txtDescontoNegociado.setText(String.format("R$ %.2f", valorDesconto));
-            }
-            txtAntecipado.setText(String.format("R$ %.2f", jaRecebeu));
         } catch (SQLException e) {
             logger.error("Erro ao buscar dados antecipados para locacao {}", locacao, e);
-            JOptionPane.showMessageDialog(null, "Erro ao buscar dados antecipados: " + e.getMessage(), "Erro",
-                    JOptionPane.ERROR_MESSAGE);
         }
+        return new float[]{jaRecebeu, valorDesconto, valorAcrescimo};
+    }
+
+    public void atualizaAntecipado(int locacao, javax.swing.JTextField txtAntecipado,
+            javax.swing.JTextField txtDescontoNegociado) {
+        float[] dados = buscarDadosAntecipado(locacao);
+        float jaRecebeu = dados[0];
+        float valorDesconto = dados[1];
+        float valorAcrescimo = dados[2];
+        if (valorAcrescimo > 0) {
+            view.setLabelNegociadoText("Acréscimo Negociado:");
+            txtDescontoNegociado.setText(String.format("R$ %.2f", valorAcrescimo));
+        } else {
+            view.setLabelNegociadoText("Desconto Negociado:");
+            txtDescontoNegociado.setText(String.format("R$ %.2f", valorDesconto));
+        }
+        txtAntecipado.setText(String.format("R$ %.2f", jaRecebeu));
     }
 
     public float carregarValorRecebido(String tipoPagamento, int idLocacao) {
@@ -698,7 +701,7 @@ public class TelaPrincipalController {
         if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "livre")
                 && confirmarSeQuartoReservado(quartoEmFoco, "livre")) {
             mudaStatusNaCache(quartoEmFoco, "livre", null);
-            view.mostraQuartos();
+            view.atualizarTelaInstantaneo();
             new SwingWorker<Void, Void>() {
                 @Override
                 protected Void doInBackground() throws Exception {
@@ -706,7 +709,6 @@ public class TelaPrincipalController {
                     String status = quarto.getStatus(quartoEmFoco);
                     quarto.setStatus(quartoEmFoco, "livre");
                     quarto.alteraRegistro(quartoEmFoco, status);
-                    view.focoQuarto();
                     return null;
                 }
             }.execute();
@@ -717,10 +719,7 @@ public class TelaPrincipalController {
         if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "manutenção")
                 && confirmarSeQuartoReservado(quartoEmFoco, "manutenção")) {
             mudaStatusNaCache(quartoEmFoco, "manutencao", null);
-            com.motelinteligente.dados.configGlobal.getInstance().setMudanca(true);
-            com.motelinteligente.service.AuditoriaService.registrar(
-                    "QUARTO_MANUTENCAO", "MEDIA", quartoEmFoco, null, 0.0,
-                    "Suíte " + quartoEmFoco + " colocada em MANUTENÇÃO (luzes ligadas sem locação).");
+            view.atualizarTelaInstantaneo();
             new SwingWorker<Void, Void>() {
                 @Override
                 protected Void doInBackground() throws Exception {
@@ -731,6 +730,9 @@ public class TelaPrincipalController {
                         quarto.alteraRegistro(quartoEmFoco, statusAntes);
                     }
                     quarto.adicionaRegistro(quartoEmFoco, "manutencao");
+                    com.motelinteligente.service.AuditoriaService.registrar(
+                            "QUARTO_MANUTENCAO", "MEDIA", quartoEmFoco, null, 0.0,
+                            "Suíte " + quartoEmFoco + " colocada em MANUTENÇÃO (luzes ligadas sem locação).");
                     return null;
                 }
             }.execute();
@@ -740,7 +742,7 @@ public class TelaPrincipalController {
     public void colocarReserva(int quartoEmFoco) {
         if (quartoEmFoco != 0 && validarSemLocacaoAtiva(quartoEmFoco, "reservado")) {
             mudaStatusNaCache(quartoEmFoco, "reservado", null);
-            com.motelinteligente.dados.configGlobal.getInstance().setMudanca(true);
+            view.atualizarTelaInstantaneo();
             new SwingWorker<Void, Void>() {
                 @Override
                 protected Void doInBackground() throws Exception {
@@ -760,14 +762,19 @@ public class TelaPrincipalController {
     public void mudarParaPernoite(int quartoEmFoco) {
         if (quartoEmFoco != 0) {
             alteraOcupadoCache(quartoEmFoco, "ocupado-pernoite");
-            view.mostraQuartos();
+            view.atualizarTelaInstantaneo();
             new SwingWorker<Void, Void>() {
                 @Override
                 protected Void doInBackground() throws Exception {
                     new fquartos().alteraOcupado(quartoEmFoco, "ocupado-pernoite");
-                    view.focoQuarto();
-                    SwingUtilities.invokeLater(() -> view.mostraQuartos());
                     return null;
+                }
+
+                @Override
+                protected void done() {
+                    if (view.getQuartoEmFoco() == quartoEmFoco) {
+                        view.focoQuarto();
+                    }
                 }
             }.execute();
         }
@@ -776,14 +783,19 @@ public class TelaPrincipalController {
     public void mudarParaPeriodo(int quartoEmFoco) {
         if (quartoEmFoco != 0) {
             alteraOcupadoCache(quartoEmFoco, "ocupado-periodo");
-            view.mostraQuartos();
+            view.atualizarTelaInstantaneo();
             new SwingWorker<Void, Void>() {
                 @Override
                 protected Void doInBackground() throws Exception {
                     new fquartos().alteraOcupado(quartoEmFoco, "ocupado-periodo");
-                    view.focoQuarto();
-                    SwingUtilities.invokeLater(() -> view.mostraQuartos());
                     return null;
+                }
+
+                @Override
+                protected void done() {
+                    if (view.getQuartoEmFoco() == quartoEmFoco) {
+                        view.focoQuarto();
+                    }
                 }
             }.execute();
         }

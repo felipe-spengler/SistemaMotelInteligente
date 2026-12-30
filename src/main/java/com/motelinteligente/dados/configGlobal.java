@@ -376,8 +376,30 @@ public class configGlobal {
         this.flagFechar = flag;
     }
 
+    private final java.util.List<Runnable> mudancaListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public void adicionarListenerMudanca(Runnable listener) {
+        if (listener != null && !mudancaListeners.contains(listener)) {
+            mudancaListeners.add(listener);
+        }
+    }
+
+    public void removerListenerMudanca(Runnable listener) {
+        if (listener != null) {
+            mudancaListeners.remove(listener);
+        }
+    }
+
     public void setMudanca(boolean mudanca) {
         this.mudanca = mudanca;
+        if (mudanca) {
+            for (Runnable listener : mudancaListeners) {
+                try {
+                    listener.run();
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 
     public boolean getLogoffecharcaixa() {
