@@ -201,7 +201,8 @@ public class configGlobal {
             {"registralocado", "pacote_motivo", "VARCHAR(255) DEFAULT NULL"},
             {"registralocado", "pacote_solicitado_por", "VARCHAR(100) DEFAULT NULL"},
             {"registralocado", "pacote_aprovado_por", "VARCHAR(100) DEFAULT NULL"},
-            {"registralocado", "pacote_aprovado_em", "TIMESTAMP NULL DEFAULT NULL"}
+            {"registralocado", "pacote_aprovado_em", "TIMESTAMP NULL DEFAULT NULL"},
+            {"registralocado", "pacote_limite_saida", "DATETIME DEFAULT NULL"}
         };
         for (String[] def : colunas) {
             String tabela = def[0];

@@ -27,6 +27,7 @@ public class PacoteFixoService {
         public String solicitadoPor;
         public String aprovadoPor;
         public Timestamp aprovadoEm;
+        public Timestamp limiteSaida;
 
         public boolean isAprovado() {
             return "APROVADO".equalsIgnoreCase(status) && valorFixo > 0f;
@@ -41,11 +42,32 @@ public class PacoteFixoService {
         }
 
         public String getDescricaoPeriodo() {
-            if (motivo != null && !motivo.trim().isEmpty()) {
-                return "Pacote Fixo (" + motivo.trim() + ")";
+            String lim = "";
+            if (limiteSaida != null) {
+                lim = " até " + new java.text.SimpleDateFormat("dd/MM HH:mm").format(limiteSaida);
             }
-            return "Pacote Fixo";
+            if (motivo != null && !motivo.trim().isEmpty()) {
+                return "Pacote Fixo (" + motivo.trim() + lim + ")";
+            }
+            return "Pacote Fixo" + lim;
         }
+
+        public String getLimiteFormatado() {
+            if (limiteSaida == null) return "Sem limite";
+            return new java.text.SimpleDateFormat("dd/MM/yyyy 'às' HH:mm").format(limiteSaida);
+        }
+    }
+
+    /**
+     * Calcula o valor de horas adicionais caso o horário atual ultrapasse o limite do pacote + 10 min de tolerância.
+     */
+    public static float calcularExcedenteAposLimite(Timestamp limiteSaida, float valorHoraAdicional) {
+        if (limiteSaida == null || valorHoraAdicional <= 0f) return 0f;
+        long toleranciaMs = 10L * 60L * 1000L;
+        long excedenteMs = System.currentTimeMillis() - (limiteSaida.getTime() + toleranciaMs);
+        if (excedenteMs <= 0L) return 0f;
+        long horasExtras = (excedenteMs / (60L * 60L * 1000L)) + 1L;
+        return horasExtras * valorHoraAdicional;
     }
 
     /**
@@ -77,7 +99,7 @@ public class PacoteFixoService {
         try (Connection conn = new fazconexao().conectar()) {
             configGlobal.garantirColunasComissaoLocal(conn);
             String sql = "SELECT pacote_status, pacote_valor_fixo, pacote_diarias, pacote_motivo, " +
-                         "pacote_solicitado_por, pacote_aprovado_por, pacote_aprovado_em " +
+                         "pacote_solicitado_por, pacote_aprovado_por, pacote_aprovado_em, pacote_limite_saida " +
                          "FROM registralocado WHERE idlocacao = ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setInt(1, idLocacao);
@@ -96,6 +118,7 @@ public class PacoteFixoService {
                         info.solicitadoPor = rs.getString("pacote_solicitado_por");
                         info.aprovadoPor = rs.getString("pacote_aprovado_por");
                         info.aprovadoEm = rs.getTimestamp("pacote_aprovado_em");
+                        info.limiteSaida = rs.getTimestamp("pacote_limite_saida");
                         return info;
                     }
                 }
@@ -111,45 +134,51 @@ public class PacoteFixoService {
      * quando aprovadorDireto for informado.
      */
     public static boolean solicitarOuAplicar(int idLocacao, int numQuarto, float valorFixo, int diarias,
-            String motivo, String solicitante, String aprovadorDireto) {
+            String motivo, Timestamp limiteSaida, String solicitante, String aprovadorDireto) {
         if (idLocacao <= 0 || valorFixo <= 0f) return false;
         int d = Math.max(1, diarias);
         String mot = (motivo != null && !motivo.trim().isEmpty()) ? motivo.trim() : "Pacote Fixo";
         boolean aprovadoAgora = (aprovadorDireto != null && !aprovadorDireto.trim().isEmpty());
         String novoStatus = aprovadoAgora ? "APROVADO" : "PENDENTE";
+        String limTxt = limiteSaida != null ? new java.text.SimpleDateFormat("dd/MM HH:mm").format(limiteSaida) : "sem limite";
 
         try (Connection conn = new fazconexao().conectar()) {
             configGlobal.garantirColunasComissaoLocal(conn);
             String sql = "UPDATE registralocado SET pacote_status = ?, pacote_valor_fixo = ?, pacote_diarias = ?, " +
-                         "pacote_motivo = ?, pacote_solicitado_por = ?, pacote_aprovado_por = ?, pacote_aprovado_em = ? " +
+                         "pacote_motivo = ?, pacote_limite_saida = ?, pacote_solicitado_por = ?, pacote_aprovado_por = ?, pacote_aprovado_em = ? " +
                          "WHERE idlocacao = ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, novoStatus);
                 ps.setFloat(2, valorFixo);
                 ps.setInt(3, d);
                 ps.setString(4, mot);
-                ps.setString(5, solicitante);
-                if (aprovadoAgora) {
-                    ps.setString(6, aprovadorDireto.trim());
-                    ps.setTimestamp(7, new Timestamp(System.currentTimeMillis()));
+                if (limiteSaida != null) {
+                    ps.setTimestamp(5, limiteSaida);
                 } else {
-                    ps.setNull(6, java.sql.Types.VARCHAR);
-                    ps.setNull(7, java.sql.Types.TIMESTAMP);
+                    ps.setNull(5, java.sql.Types.TIMESTAMP);
                 }
-                ps.setInt(8, idLocacao);
+                ps.setString(6, solicitante);
+                if (aprovadoAgora) {
+                    ps.setString(7, aprovadorDireto.trim());
+                    ps.setTimestamp(8, new Timestamp(System.currentTimeMillis()));
+                } else {
+                    ps.setNull(7, java.sql.Types.VARCHAR);
+                    ps.setNull(8, java.sql.Types.TIMESTAMP);
+                }
+                ps.setInt(9, idLocacao);
 
                 boolean ok = ps.executeUpdate() > 0;
                 if (ok) {
                     if (aprovadoAgora) {
                         AuditoriaService.registrar(
                                 "PACOTE_FIXO_APROVADO", "INFO", numQuarto, idLocacao, valorFixo,
-                                String.format("Pacote Fixo APROVADO na Suíte %d: %d diária(s) por R$ %.2f (%s). Solicitado por %s, aprovado por %s.",
-                                        numQuarto, d, valorFixo, mot, solicitante, aprovadorDireto));
+                                String.format("Pacote Fixo APROVADO na Suíte %d: R$ %.2f até %s (%s). Solicitado por %s, aprovado por %s.",
+                                        numQuarto, valorFixo, limTxt, mot, solicitante, aprovadorDireto));
                     } else {
                         AuditoriaService.registrar(
                                 "PACOTE_FIXO_SOLICITADO", "INFO", numQuarto, idLocacao, valorFixo,
-                                String.format("Solicitação de Pacote Fixo PENDENTE na Suíte %d: %d diária(s) por R$ %.2f (%s) por %s.",
-                                        numQuarto, d, valorFixo, mot, solicitante));
+                                String.format("Solicitação de Pacote Fixo PENDENTE na Suíte %d: R$ %.2f até %s (%s) por %s.",
+                                        numQuarto, valorFixo, limTxt, mot, solicitante));
                     }
                     dispararSincroniaEUi();
                 }
@@ -230,7 +259,7 @@ public class PacoteFixoService {
         try (Connection conn = new fazconexao().conectar()) {
             configGlobal.garantirColunasComissaoLocal(conn);
             String sql = "UPDATE registralocado SET pacote_status = NULL, pacote_valor_fixo = NULL, pacote_diarias = 1, " +
-                         "pacote_motivo = NULL, pacote_solicitado_por = NULL, pacote_aprovado_por = NULL, pacote_aprovado_em = NULL " +
+                         "pacote_motivo = NULL, pacote_limite_saida = NULL, pacote_solicitado_por = NULL, pacote_aprovado_por = NULL, pacote_aprovado_em = NULL " +
                          "WHERE idlocacao = ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setInt(1, idLocacao);

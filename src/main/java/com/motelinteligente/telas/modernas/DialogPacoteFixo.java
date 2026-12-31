@@ -3,10 +3,14 @@ package com.motelinteligente.telas.modernas;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.motelinteligente.dados.configGlobal;
 import com.motelinteligente.service.PacoteFixoService;
+import com.toedter.calendar.JDateChooser;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Font;
 import java.awt.Frame;
+import java.sql.Timestamp;
+import java.util.Calendar;
+import java.util.Date;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -21,6 +25,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Dialog moderno para definir ou solicitar Pacote Fixo (Booking, estadias prolongadas, pacotes fechados).
  * - Regra antifraude: valor fixo deve ser ESTRITAMENTE MAIOR que o valor do Pernoite da suíte.
+ * - Data/Hora Limite de Saída obrigatória: se passar do horário limite (+10 min), cobra hora adicional normal.
  * - Admin / Gerente: aplica imediatamente.
  * - Usuário comum: aprova na hora com senha de Admin/Gerente OU envia para aprovação no celular (site).
  */
@@ -33,6 +38,9 @@ public class DialogPacoteFixo extends JDialog {
 
     private JTextField txtValorFixo;
     private JComboBox<String> cbMotivo;
+    private JDateChooser dateChooserLimite;
+    private JComboBox<String> cbHoraLimite;
+    private JComboBox<String> cbMinLimite;
     private boolean alterado = false;
 
     public DialogPacoteFixo(Frame owner, int numeroQuarto, int idLocacao) {
@@ -44,7 +52,7 @@ public class DialogPacoteFixo extends JDialog {
 
         initUI();
         pack();
-        setMinimumSize(new java.awt.Dimension(480, 360));
+        setMinimumSize(new java.awt.Dimension(510, 440));
         setLocationRelativeTo(owner);
     }
 
@@ -66,8 +74,8 @@ public class DialogPacoteFixo extends JDialog {
         root.add(lblTitulo, "wrap 2");
 
         String subTexto = valorPernoite > 0f
-                ? String.format("<html>Define um valor fechado para estadias especiais (ex: Booking, 2+ noites). O valor deve ser <b>maior que o pernoite desta suíte (R$ %.2f)</b>.</html>", valorPernoite)
-                : "<html>Define um valor fechado para estadias especiais (ex: Booking, 2+ noites) sem precisar dar desconto na saída.</html>";
+                ? String.format("<html>Valor fechado para estadias especiais (Booking, 2+ noites). Deve ser <b>maior que o pernoite (R$ %.2f)</b>. Após o horário limite (+10 min), cobra hora adicional normal.</html>", valorPernoite)
+                : "<html>Valor fechado para estadias especiais (Booking, 2+ noites). Após o horário limite (+10 min), cobra hora adicional normal.</html>";
         JLabel lblSub = new JLabel(subTexto);
         lblSub.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         lblSub.setForeground(new Color(100, 116, 139));
@@ -79,20 +87,21 @@ public class DialogPacoteFixo extends JDialog {
             banner.putClientProperty(FlatClientProperties.STYLE, "arc: 10");
             Color bg, fg, bd;
             String textoStatus;
+            String limBanner = pacoteAtual.limiteSaida != null ? " • Até " + pacoteAtual.getLimiteFormatado() : "";
             if (pacoteAtual.isAprovado()) {
                 bg = new Color(236, 253, 245);
                 fg = new Color(6, 95, 70);
                 bd = new Color(167, 243, 208);
-                textoStatus = String.format("APROVADO por %s • R$ %.2f (%s)",
+                textoStatus = String.format("APROVADO por %s • R$ %.2f%s (%s)",
                         pacoteAtual.aprovadoPor != null ? pacoteAtual.aprovadoPor : "admin",
-                        pacoteAtual.valorFixo,
+                        pacoteAtual.valorFixo, limBanner,
                         pacoteAtual.motivo != null ? pacoteAtual.motivo : "Pacote Fixo");
             } else if (pacoteAtual.isPendente()) {
                 bg = new Color(255, 251, 235);
                 fg = new Color(146, 64, 14);
                 bd = new Color(253, 230, 138);
-                textoStatus = String.format("PENDENTE DE APROVAÇÃO • R$ %.2f (%s) — solicitado por %s",
-                        pacoteAtual.valorFixo,
+                textoStatus = String.format("PENDENTE DE APROVAÇÃO • R$ %.2f%s (%s) — solicitado por %s",
+                        pacoteAtual.valorFixo, limBanner,
                         pacoteAtual.motivo != null ? pacoteAtual.motivo : "Pacote Fixo",
                         pacoteAtual.solicitadoPor != null ? pacoteAtual.solicitadoPor : "operador");
             } else {
@@ -128,6 +137,66 @@ public class DialogPacoteFixo extends JDialog {
         txtValorFixo.putClientProperty(FlatClientProperties.STYLE, "arc: 8; margin: 6,10,6,10");
         card.add(lblValor);
         card.add(txtValorFixo, "growx, wrap");
+
+        // Data e Hora Limite de Saída
+        JLabel lblLimite = new JLabel("Saída Limite:");
+        lblLimite.setFont(new Font("Segoe UI", Font.BOLD, 13));
+
+        dateChooserLimite = new JDateChooser();
+        dateChooserLimite.setDateFormatString("dd/MM/yyyy");
+        dateChooserLimite.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        if (dateChooserLimite.getDateEditor().getUiComponent() instanceof JTextField ed) {
+            ed.putClientProperty(FlatClientProperties.STYLE, "arc: 8; margin: 4,8,4,8");
+        }
+
+        String[] horas = new String[24];
+        for (int h = 0; h < 24; h++) horas[h] = String.format("%02d", h);
+        cbHoraLimite = new JComboBox<>(horas);
+        cbHoraLimite.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        cbHoraLimite.putClientProperty(FlatClientProperties.STYLE, "arc: 8");
+
+        cbMinLimite = new JComboBox<>(new String[]{"00", "15", "30", "45"});
+        cbMinLimite.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        cbMinLimite.putClientProperty(FlatClientProperties.STYLE, "arc: 8");
+
+        // Inicializa com limite já salvo ou padrão Amanhã às 12:00
+        if (pacoteAtual != null && pacoteAtual.limiteSaida != null) {
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(pacoteAtual.limiteSaida);
+            dateChooserLimite.setDate(cal.getTime());
+            cbHoraLimite.setSelectedItem(String.format("%02d", cal.get(Calendar.HOUR_OF_DAY)));
+            int min = cal.get(Calendar.MINUTE);
+            String minStr = min < 15 ? "00" : (min < 30 ? "15" : (min < 45 ? "30" : "45"));
+            cbMinLimite.setSelectedItem(minStr);
+        } else {
+            aplicarAtalhoLimite(1, 12, 0);
+        }
+
+        JPanel pnlLimite = new JPanel(new MigLayout("insets 0, gapx 6", "[grow, fill][66!][12!][66!]"));
+        pnlLimite.setOpaque(false);
+        pnlLimite.add(dateChooserLimite, "growx, h 34!");
+        pnlLimite.add(cbHoraLimite, "h 34!");
+        JLabel lblDoisPontos = new JLabel(":");
+        lblDoisPontos.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        pnlLimite.add(lblDoisPontos, "center");
+        pnlLimite.add(cbMinLimite, "h 34!");
+
+        card.add(lblLimite);
+        card.add(pnlLimite, "growx, wrap");
+
+        // Atalhos rápidos de limite de saída
+        JPanel pnlAtalhos = new JPanel(new MigLayout("insets 0, gapx 6", "[]"));
+        pnlAtalhos.setOpaque(false);
+        JButton b1 = criarBotaoAtalho("Amanhã 12h", () -> aplicarAtalhoLimite(1, 12, 0));
+        JButton b2 = criarBotaoAtalho("Amanhã 16h", () -> aplicarAtalhoLimite(1, 16, 0));
+        JButton b3 = criarBotaoAtalho("+2 dias 12h", () -> aplicarAtalhoLimite(2, 12, 0));
+        JButton b4 = criarBotaoAtalho("+3 dias 12h", () -> aplicarAtalhoLimite(3, 12, 0));
+        pnlAtalhos.add(b1);
+        pnlAtalhos.add(b2);
+        pnlAtalhos.add(b3);
+        pnlAtalhos.add(b4);
+        card.add(new JLabel(""));
+        card.add(pnlAtalhos, "growx, wrap");
 
         JLabel lblMotivo = new JLabel("Motivo / Origem:");
         lblMotivo.setFont(new Font("Segoe UI", Font.BOLD, 13));
@@ -182,6 +251,28 @@ public class DialogPacoteFixo extends JDialog {
         setContentPane(root);
     }
 
+    private void aplicarAtalhoLimite(int diasMais, int hora, int minuto) {
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_MONTH, diasMais);
+        cal.set(Calendar.HOUR_OF_DAY, hora);
+        cal.set(Calendar.MINUTE, minuto);
+        cal.set(Calendar.SECOND, 0);
+        dateChooserLimite.setDate(cal.getTime());
+        cbHoraLimite.setSelectedItem(String.format("%02d", hora));
+        cbMinLimite.setSelectedItem(String.format("%02d", minuto));
+    }
+
+    private JButton criarBotaoAtalho(String texto, Runnable acao) {
+        JButton b = new JButton(texto);
+        b.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        b.setBackground(new Color(241, 245, 249));
+        b.setForeground(new Color(30, 41, 59));
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.putClientProperty(FlatClientProperties.STYLE, "arc: 8; borderWidth: 1; borderColor: #CBD5E1; focusWidth: 0; margin: 4,8,4,8");
+        b.addActionListener(e -> acao.run());
+        return b;
+    }
+
     private JButton criarBotao(String texto, Color bg, Color fg) {
         JButton btn = new JButton(texto);
         btn.setFont(new Font("Segoe UI", Font.BOLD, 13));
@@ -215,6 +306,28 @@ public class DialogPacoteFixo extends JDialog {
         }
     }
 
+    private Timestamp lerLimiteValidado() {
+        Date dt = dateChooserLimite.getDate();
+        if (dt == null) {
+            JOptionPane.showMessageDialog(this, "Selecione a data limite de saída do pacote.", "Data obrigatória", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        int hora = Integer.parseInt((String) cbHoraLimite.getSelectedItem());
+        int min = Integer.parseInt((String) cbMinLimite.getSelectedItem());
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(dt);
+        cal.set(Calendar.HOUR_OF_DAY, hora);
+        cal.set(Calendar.MINUTE, min);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        Timestamp ts = new Timestamp(cal.getTimeInMillis());
+        if (ts.getTime() <= System.currentTimeMillis()) {
+            JOptionPane.showMessageDialog(this, "A data e hora limite de saída precisam estar no futuro.", "Horário inválido", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        return ts;
+    }
+
     private String lerMotivo() {
         Object sel = cbMotivo.getEditor().getItem();
         if (sel == null || sel.toString().trim().isEmpty()) {
@@ -226,14 +339,17 @@ public class DialogPacoteFixo extends JDialog {
     private void aplicarDireto(String aprovador) {
         Float valor = lerValorValidado();
         if (valor == null) return;
+        Timestamp limite = lerLimiteValidado();
+        if (limite == null) return;
         String motivo = lerMotivo();
         String solicitante = configGlobal.getInstance().getUsuario();
 
-        if (PacoteFixoService.solicitarOuAplicar(idLocacao, numeroQuarto, valor, 1, motivo, solicitante, aprovador)) {
+        if (PacoteFixoService.solicitarOuAplicar(idLocacao, numeroQuarto, valor, 1, motivo, limite, solicitante, aprovador)) {
             alterado = true;
+            String limTxt = new java.text.SimpleDateFormat("dd/MM/yyyy 'às' HH:mm").format(limite);
             JOptionPane.showMessageDialog(this,
-                    String.format("Pacote Fixo aplicado com sucesso na Suíte %02d!\nValor fechado: R$ %.2f (%s)",
-                            numeroQuarto, valor, motivo),
+                    String.format("Pacote Fixo aplicado na Suíte %02d!\nValor fechado: R$ %.2f (%s)\nLimite de saída: %s\n(Após o limite + 10 min, cobra hora adicional normal)",
+                            numeroQuarto, valor, motivo, limTxt),
                     "Pacote Fixo Aprovado", JOptionPane.INFORMATION_MESSAGE);
             dispose();
         } else {
@@ -244,15 +360,18 @@ public class DialogPacoteFixo extends JDialog {
     private void enviarParaAprovacaoCelular() {
         Float valor = lerValorValidado();
         if (valor == null) return;
+        Timestamp limite = lerLimiteValidado();
+        if (limite == null) return;
         String motivo = lerMotivo();
         String solicitante = configGlobal.getInstance().getUsuario();
 
-        if (PacoteFixoService.solicitarOuAplicar(idLocacao, numeroQuarto, valor, 1, motivo, solicitante, null)) {
+        if (PacoteFixoService.solicitarOuAplicar(idLocacao, numeroQuarto, valor, 1, motivo, limite, solicitante, null)) {
             alterado = true;
+            String limTxt = new java.text.SimpleDateFormat("dd/MM/yyyy 'às' HH:mm").format(limite);
             JOptionPane.showMessageDialog(this,
-                    String.format("Solicitação enviada para aprovação!\n\nSuíte %02d • Valor: R$ %.2f (%s)\n\n" +
-                                  "O Admin ou Gerente já pode aprovar pelo celular (no site). Assim que aprovado, o Pacote Fixo entra automaticamente.",
-                            numeroQuarto, valor, motivo),
+                    String.format("Solicitação enviada para aprovação!\n\nSuíte %02d • Valor: R$ %.2f (%s)\nSaída limite: %s\n\n" +
+                                  "O Admin ou Gerente já pode aprovar pelo celular (no topo da tela inicial do site).",
+                            numeroQuarto, valor, motivo, limTxt),
                     "Solicitação Enviada", JOptionPane.INFORMATION_MESSAGE);
             dispose();
         } else {
@@ -263,6 +382,8 @@ public class DialogPacoteFixo extends JDialog {
     private void aprovarComSenhaLocal() {
         Float valor = lerValorValidado();
         if (valor == null) return;
+        Timestamp limite = lerLimiteValidado();
+        if (limite == null) return;
 
         JPanel pnlAuth = new JPanel(new MigLayout("insets 8, gapy 8", "[80!][200!]"));
         JTextField txtLogin = new JTextField();

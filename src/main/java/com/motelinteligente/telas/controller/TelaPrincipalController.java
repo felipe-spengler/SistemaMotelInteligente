@@ -831,10 +831,15 @@ public class TelaPrincipalController {
                 com.motelinteligente.service.PacoteFixoService.buscarPorLocacao(idLocPacote);
         if (pacoteInfo != null && pacoteInfo.isAprovado()) {
             float valorTotalPacote = pacoteInfo.valorFixo + valorAdicionalPessoa;
+            float excPacote = com.motelinteligente.service.PacoteFixoService.calcularExcedenteAposLimite(
+                    pacoteInfo.limiteSaida, ocupado.getValorAdicional());
+            String limStr = pacoteInfo.limiteSaida != null
+                    ? " • até " + new java.text.SimpleDateFormat("dd/MM HH:mm").format(pacoteInfo.limiteSaida)
+                    : " • Pacote";
             resumo.put("valorBase", pacoteInfo.valorFixo);
             resumo.put("valorTotalQuarto", valorTotalPacote);
-            resumo.put("valorExcedente", 0f);
-            resumo.put("entradaFormatada", formatarData(horarioQuarto) + " • Pacote");
+            resumo.put("valorExcedente", excPacote);
+            resumo.put("entradaFormatada", formatarData(horarioQuarto) + limStr);
             return resumo;
         }
 

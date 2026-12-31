@@ -89,11 +89,12 @@ public class EncerraQuartoController {
             // Adicional por Pessoa
             valorAdicionalPessoa = calculaAdicionalPessoa(ocupado.getNumeroPessoas());
 
-            // Verifica se existe Pacote Fixo aprovado (valor fechado, sem hora excedente)
+            // Verifica se existe Pacote Fixo aprovado (valor fechado até limite de saída; após limite + 10 min cobra hora adicional normal)
             pacoteInfo = com.motelinteligente.service.PacoteFixoService.buscarPorLocacao(idLocacao);
             if (pacoteInfo != null && pacoteInfo.isAprovado()) {
                 valorQuarto = pacoteInfo.valorFixo;
-                valorAdicionalPeriodo = 0;
+                valorAdicionalPeriodo = com.motelinteligente.service.PacoteFixoService.calcularExcedenteAposLimite(
+                        pacoteInfo.limiteSaida, ocupado.getValorAdicional());
                 periodoFinalStr = pacoteInfo.getDescricaoPeriodo();
                 return;
             }
