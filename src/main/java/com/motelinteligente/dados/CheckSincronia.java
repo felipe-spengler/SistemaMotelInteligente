@@ -147,6 +147,8 @@ public class CheckSincronia extends TimerTask {
             configGlobal.verificarColunaPortoesRF(remoteConn);
             configGlobal.verificarColunaPortaoManual(localConn);
             configGlobal.verificarColunaPortaoManual(remoteConn);
+            configGlobal.verificarColunasComissao(localConn);
+            configGlobal.verificarColunasComissao(remoteConn);
 
             boolean ok = true;
 

@@ -320,19 +320,26 @@ public class fquartos {
             return false;
         }
 
-        try (Connection link = conexao.conectar(); PreparedStatement stmt = link.prepareStatement("INSERT INTO registralocado (numquarto, horainicio, numpessoas, periodo_locado) VALUES (?, ?, ?, ?)", PreparedStatement.RETURN_GENERATED_KEYS)) {
-            Timestamp ts = new Timestamp(new Date().getTime());
-            stmt.setInt(1, num); stmt.setTimestamp(2, ts); stmt.setInt(3, 2); stmt.setString(4, p);
-            if (stmt.executeUpdate() > 0) {
-                int id = 0;
-                try (ResultSet rs = stmt.getGeneratedKeys()) {
-                    if (rs.next()) {
-                        id = rs.getInt(1);
-                        CacheDados.getInstancia().getCacheOcupado().put(num, new DadosOcupados(ts, id, getValorQuarto(num, "periodo"), getValorQuarto(num, "pernoite"), 2, getAdicional(num), getPeriodo(num)));
+        String usuarioInicio = configGlobal.getInstance().getUsuario();
+        if (usuarioInicio != null && usuarioInicio.trim().isEmpty()) {
+            usuarioInicio = null;
+        }
+        try (Connection link = conexao.conectar()) {
+            configGlobal.garantirColunasComissaoLocal(link);
+            try (PreparedStatement stmt = link.prepareStatement("INSERT INTO registralocado (numquarto, horainicio, numpessoas, periodo_locado, usuario_inicio) VALUES (?, ?, ?, ?, ?)", PreparedStatement.RETURN_GENERATED_KEYS)) {
+                Timestamp ts = new Timestamp(new Date().getTime());
+                stmt.setInt(1, num); stmt.setTimestamp(2, ts); stmt.setInt(3, 2); stmt.setString(4, p); stmt.setString(5, usuarioInicio);
+                if (stmt.executeUpdate() > 0) {
+                    int id = 0;
+                    try (ResultSet rs = stmt.getGeneratedKeys()) {
+                        if (rs.next()) {
+                            id = rs.getInt(1);
+                            CacheDados.getInstancia().getCacheOcupado().put(num, new DadosOcupados(ts, id, getValorQuarto(num, "periodo"), getValorQuarto(num, "pernoite"), 2, getAdicional(num), getPeriodo(num)));
+                        }
                     }
+                    logger.info("[LOCACAO] Quarto {} iniciado com sucesso no banco. ID Locação: {}, Usuário: {}. Origem: {}", num, id, usuarioInicio, chamador);
+                    return true;
                 }
-                logger.info("[LOCACAO] Quarto {} iniciado com sucesso no banco. ID Locação: {}. Origem: {}", num, id, chamador);
-                return true;
             }
         } catch (SQLException e) {
             logger.error("[LOCACAO] Erro ao registrar locação para o quarto {}. Origem: {}", num, chamador, e);
@@ -371,16 +378,28 @@ public class fquartos {
     }
 
     public boolean salvaProduto(int idL, int idP, int q, float vU, float vT) {
-        String usuario = configGlobal.getInstance().getUsuario();
+        return salvaProduto(idL, idP, q, vU, vT, null);
+    }
+
+    public boolean salvaProduto(int idL, int idP, int q, float vU, float vT, String usuarioVenda) {
+        String usuario = (usuarioVenda != null && !usuarioVenda.trim().isEmpty())
+                ? usuarioVenda.trim()
+                : configGlobal.getInstance().getUsuario();
+        if (usuario != null && usuario.trim().isEmpty()) {
+            usuario = null;
+        }
         int caixa = configGlobal.getInstance().getCaixa();
-        try (Connection link = conexao.conectar(); PreparedStatement ps = link.prepareStatement("INSERT INTO registravendido (idlocacao, idproduto, quantidade, valorunidade, valortotal, idcaixaatual) VALUES (?, ?, ?, ?, ?, ?)")) {
-            ps.setInt(1, idL); ps.setInt(2, idP); ps.setInt(3, q); ps.setFloat(4, vU); ps.setFloat(5, vT);
-            ps.setInt(6, caixa);
-            boolean result = ps.executeUpdate() > 0;
-            if (result) {
-                logger.info("[PRODUTO] Produto lançado com sucesso. Locação ID: {}, Produto ID: {}, Qtd: {}, Val. Unitário: {}, Val. Total: {}, Caixa: {}, Usuário: {}", idL, idP, q, vU, vT, caixa, usuario);
+        try (Connection link = conexao.conectar()) {
+            configGlobal.garantirColunasComissaoLocal(link);
+            try (PreparedStatement ps = link.prepareStatement("INSERT INTO registravendido (idlocacao, idproduto, quantidade, valorunidade, valortotal, idcaixaatual, usuario_venda) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                ps.setInt(1, idL); ps.setInt(2, idP); ps.setInt(3, q); ps.setFloat(4, vU); ps.setFloat(5, vT);
+                ps.setInt(6, caixa); ps.setString(7, usuario);
+                boolean result = ps.executeUpdate() > 0;
+                if (result) {
+                    logger.info("[PRODUTO] Produto lançado com sucesso. Locação ID: {}, Produto ID: {}, Qtd: {}, Val. Unitário: {}, Val. Total: {}, Caixa: {}, Usuário: {}", idL, idP, q, vU, vT, caixa, usuario);
+                }
+                return result;
             }
-            return result;
         } catch (SQLException e) {
             logger.error("Erro ao registrar produto vendido. Locação ID: {}, Produto ID: {}", idL, idP, e);
             return false;

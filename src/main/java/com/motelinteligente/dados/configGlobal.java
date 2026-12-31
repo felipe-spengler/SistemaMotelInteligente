@@ -186,6 +186,62 @@ public class configGlobal {
         }
     }
 
+    private static volatile boolean colunasComissaoLocalVerificadas = false;
+    private static volatile boolean colunasComissaoRemotaVerificadas = false;
+
+    public static void verificarColunasComissao(Connection link) {
+        if (link == null) return;
+        String[][] colunas = {
+            {"registralocado", "usuario_inicio", "VARCHAR(100) DEFAULT NULL"},
+            {"registravendido", "usuario_venda", "VARCHAR(100) DEFAULT NULL"},
+            {"prevendidos", "usuario_venda", "VARCHAR(100) DEFAULT NULL"}
+        };
+        for (String[] def : colunas) {
+            String tabela = def[0];
+            String coluna = def[1];
+            String tipo = def[2];
+            try (PreparedStatement testStmt = link.prepareStatement("SELECT " + coluna + " FROM " + tabela + " LIMIT 1")) {
+                testStmt.executeQuery();
+            } catch (SQLException ex) {
+                try (Statement alterStmt = link.createStatement()) {
+                    alterStmt.executeUpdate("ALTER TABLE " + tabela + " ADD COLUMN " + coluna + " " + tipo);
+                    logger.info("[CONFIG] Coluna {}.{} adicionada com sucesso.", tabela, coluna);
+                } catch (SQLException alterEx) {
+                    String msg = alterEx.getMessage() != null ? alterEx.getMessage().toLowerCase() : "";
+                    if (!msg.contains("duplicate column")) {
+                        logger.error("[CONFIG] Erro ao adicionar coluna {}.{}: {}", tabela, coluna, alterEx.getMessage());
+                    }
+                }
+            }
+        }
+    }
+
+    public static void garantirColunasComissaoLocal(Connection link) {
+        if (colunasComissaoLocalVerificadas || link == null) return;
+        synchronized (configGlobal.class) {
+            if (colunasComissaoLocalVerificadas) return;
+            verificarColunasComissao(link);
+            colunasComissaoLocalVerificadas = true;
+        }
+    }
+
+    public static void garantirColunasComissaoRemotoAsync() {
+        if (colunasComissaoRemotaVerificadas) return;
+        new Thread(() -> {
+            synchronized (configGlobal.class) {
+                if (colunasComissaoRemotaVerificadas) return;
+                try (Connection rem = ConexaoRemota.getConnection()) {
+                    if (rem != null) {
+                        verificarColunasComissao(rem);
+                        colunasComissaoRemotaVerificadas = true;
+                    }
+                } catch (Exception e) {
+                    logger.debug("[CONFIG] Colunas de comissão no remoto serão verificadas na próxima sincronia: {}", e.getMessage());
+                }
+            }
+        }, "ComissaoSchemaRemoto").start();
+    }
+
     public static void verificarColunaPortaoManual(Connection link) {
         if (link == null) return;
         try (PreparedStatement testStmt = link.prepareStatement("SELECT portao_manual FROM quartos LIMIT 1")) {
@@ -251,6 +307,8 @@ public class configGlobal {
         try (Connection link = new fazconexao().conectar()) {
             verificarColunaPortoesRF(link);
             verificarColunaPortaoManual(link);
+            garantirColunasComissaoLocal(link);
+            garantirColunasComissaoRemotoAsync();
             verificarColunasImpressora(link);
             verificarColunasTaxas(link);
 

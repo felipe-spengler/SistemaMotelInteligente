@@ -546,17 +546,23 @@ public class fprodutos {
     }
 
     public void inserirPrevendido(int idLocacao, int idProduto, int quantidade) {
+        String usuarioVenda = configGlobal.getInstance().getUsuario();
+        if (usuarioVenda != null && usuarioVenda.trim().isEmpty()) {
+            usuarioVenda = null;
+        }
 
-        String sql = "INSERT INTO prevendidos (idlocacao, idproduto, quantidade) "
-                + "VALUES (?, ?, ?)";
+        String sql = "INSERT INTO prevendidos (idlocacao, idproduto, quantidade, usuario_venda) "
+                + "VALUES (?, ?, ?, ?)";
 
-        try (Connection link = new fazconexao().conectar(); PreparedStatement st = link.prepareStatement(sql)) {
-
-            st.setInt(1, idLocacao);
-            st.setInt(2, idProduto);
-            st.setInt(3, quantidade);
-            st.executeUpdate();
-
+        try (Connection link = new fazconexao().conectar()) {
+            configGlobal.garantirColunasComissaoLocal(link);
+            try (PreparedStatement st = link.prepareStatement(sql)) {
+                st.setInt(1, idLocacao);
+                st.setInt(2, idProduto);
+                st.setInt(3, quantidade);
+                st.setString(4, usuarioVenda);
+                st.executeUpdate();
+            }
         } catch (SQLException e) {
             logger.error("Erro : inserirPrevendido(): ", e);
             JOptionPane.showMessageDialog(null,

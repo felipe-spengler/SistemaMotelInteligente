@@ -529,12 +529,14 @@ public class EncerraQuartoController {
         this.valP = pagoPix;
         this.valC = pagoCredito + pagoDebito;
 
-        // 1. Salvar Produtos
+        // 1. Salvar Produtos (preservando quem lançou no pré-vendido, se houver)
         fquartos quartodao = new fquartos();
         com.motelinteligente.dados.fprodutos prodDao = new com.motelinteligente.dados.fprodutos();
+        java.util.Map<Integer, String> vendedoresPre = carregarVendedoresPreVendidos(idLocacao);
 
         for (vendaProdutos vp : produtosVendidos) {
-            quartodao.salvaProduto(idLocacao, vp.idProduto, vp.quantidade, vp.valorUnd, vp.valorTotal);
+            String usuarioVenda = vendedoresPre.get(vp.idProduto);
+            quartodao.salvaProduto(idLocacao, vp.idProduto, vp.quantidade, vp.valorUnd, vp.valorTotal, usuarioVenda);
             prodDao.diminuiEstoque(vp.idProduto, vp.quantidade);
         }
 
@@ -699,8 +701,34 @@ public class EncerraQuartoController {
         return cargo.equals("gerente") || cargo.equals("admin");
     }
 
-    public boolean salvarPreVendidos(List<vendaProdutos> produtos) {
+    private java.util.Map<Integer, String> carregarVendedoresPreVendidos(int idLoc) {
+        java.util.Map<Integer, String> mapa = new java.util.HashMap<>();
         try (Connection conn = new fazconexao().conectar()) {
+            configGlobal.garantirColunasComissaoLocal(conn);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT idproduto, usuario_venda FROM prevendidos WHERE idlocacao = ? AND usuario_venda IS NOT NULL AND usuario_venda != ''")) {
+                ps.setInt(1, idLoc);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        mapa.putIfAbsent(rs.getInt("idproduto"), rs.getString("usuario_venda"));
+                    }
+                }
+            }
+        } catch (Exception e) {
+            logger.debug("Não foi possível carregar vendedores de prevendidos: {}", e.getMessage());
+        }
+        return mapa;
+    }
+
+    public boolean salvarPreVendidos(List<vendaProdutos> produtos) {
+        String usuarioAtual = configGlobal.getInstance().getUsuario();
+        if (usuarioAtual != null && usuarioAtual.trim().isEmpty()) {
+            usuarioAtual = null;
+        }
+        java.util.Map<Integer, String> vendedoresAnteriores = carregarVendedoresPreVendidos(idLocacao);
+
+        try (Connection conn = new fazconexao().conectar()) {
+            configGlobal.garantirColunasComissaoLocal(conn);
             conn.setAutoCommit(false);
             try {
                 // 1. Limpa os pré-vendidos anteriores
@@ -709,13 +737,15 @@ public class EncerraQuartoController {
                     del.executeUpdate();
                 }
                 
-                // 2. Insere a lista atual
+                // 2. Insere a lista atual preservando vendedor original quando já existia
                 if (produtos != null && !produtos.isEmpty()) {
-                    try (PreparedStatement ins = conn.prepareStatement("INSERT INTO prevendidos (idlocacao, idproduto, quantidade) VALUES (?, ?, ?)")) {
+                    try (PreparedStatement ins = conn.prepareStatement("INSERT INTO prevendidos (idlocacao, idproduto, quantidade, usuario_venda) VALUES (?, ?, ?, ?)")) {
                         for (vendaProdutos vp : produtos) {
+                            String vend = vendedoresAnteriores.getOrDefault(vp.idProduto, usuarioAtual);
                             ins.setInt(1, idLocacao);
                             ins.setInt(2, vp.idProduto);
                             ins.setInt(3, vp.quantidade);
+                            ins.setString(4, vend);
                             ins.addBatch();
                         }
                         ins.executeBatch();
