@@ -47,6 +47,7 @@ public class EncerraQuartoController {
     private float valorRecebidoAntecipado = 0; // Valor já recebido anteriormente (ex: entrada)
     private float valorRecebidoAgora = 0; // Valor digitado no campo de recebimento manual
     private String periodoFinalStr = "Periodo Padrão"; // Armazena a descrição do periodo final cobrado
+    private com.motelinteligente.service.PacoteFixoService.PacoteInfo pacoteInfo = null;
 
     // Valores de pagamento processados no JOP
     private float valD = 0; // Dinheiro
@@ -87,6 +88,15 @@ public class EncerraQuartoController {
 
             // Adicional por Pessoa
             valorAdicionalPessoa = calculaAdicionalPessoa(ocupado.getNumeroPessoas());
+
+            // Verifica se existe Pacote Fixo aprovado (valor fechado, sem hora excedente)
+            pacoteInfo = com.motelinteligente.service.PacoteFixoService.buscarPorLocacao(idLocacao);
+            if (pacoteInfo != null && pacoteInfo.isAprovado()) {
+                valorQuarto = pacoteInfo.valorFixo;
+                valorAdicionalPeriodo = 0;
+                periodoFinalStr = pacoteInfo.getDescricaoPeriodo();
+                return;
+            }
 
             List<PeriodoQuarto> periodos = quartodao.getPeriodos(numeroDoQuarto);
 
@@ -520,6 +530,14 @@ public class EncerraQuartoController {
 
     public float getValorRecebidoAntecipado() {
         return valorRecebidoAntecipado;
+    }
+
+    public com.motelinteligente.service.PacoteFixoService.PacoteInfo getPacoteInfo() {
+        return pacoteInfo;
+    }
+
+    public boolean isPacotePendente() {
+        return pacoteInfo != null && pacoteInfo.isPendente();
     }
 
     // Salvar e Finalizar

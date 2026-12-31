@@ -828,6 +828,12 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
         });
         menuOcupado.add(radioPeriodo);
 
+        menuOcupado.addSeparator();
+        javax.swing.JMenuItem itemPacoteFixo = new javax.swing.JMenuItem("Pacote Fixo...");
+        itemPacoteFixo.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        itemPacoteFixo.addActionListener(evt -> abrirDialogPacoteFixo());
+        menuOcupado.add(itemPacoteFixo);
+
         jTextField2.setText("jTextField1");
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
@@ -2972,6 +2978,28 @@ public class TelaPrincipal extends javax.swing.JFrame implements QuartoClickList
     private void radioPeriodoActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_radioPeriodoActionPerformed
         controller.mudarParaPeriodo(quartoEmFoco);
     }// GEN-LAST:event_radioPeriodoActionPerformed
+
+    private void abrirDialogPacoteFixo() {
+        if (quartoEmFoco <= 0) return;
+        CacheDados cache = CacheDados.getInstancia();
+        int idLoca = 0;
+        if (cache.getCacheOcupado().containsKey(quartoEmFoco)) {
+            idLoca = cache.getCacheOcupado().get(quartoEmFoco).getIdLoca();
+        }
+        if (idLoca <= 0) {
+            idLoca = new fquartos().getIdLocacao(quartoEmFoco);
+        }
+        if (idLoca <= 0) {
+            JOptionPane.showMessageDialog(this, "Não foi possível localizar a locação ativa desta suíte.", "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        com.motelinteligente.telas.modernas.DialogPacoteFixo dlg =
+                new com.motelinteligente.telas.modernas.DialogPacoteFixo(this, quartoEmFoco, idLoca);
+        dlg.setVisible(true);
+        if (dlg.isAlterado()) {
+            atualizarTelaInstantaneo();
+        }
+    }
 
     class CentralizarCelulasRenderer extends DefaultTableCellRenderer {
 

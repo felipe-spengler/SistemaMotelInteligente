@@ -194,7 +194,14 @@ public class configGlobal {
         String[][] colunas = {
             {"registralocado", "usuario_inicio", "VARCHAR(100) DEFAULT NULL"},
             {"registravendido", "usuario_venda", "VARCHAR(100) DEFAULT NULL"},
-            {"prevendidos", "usuario_venda", "VARCHAR(100) DEFAULT NULL"}
+            {"prevendidos", "usuario_venda", "VARCHAR(100) DEFAULT NULL"},
+            {"registralocado", "pacote_status", "VARCHAR(20) DEFAULT NULL"},
+            {"registralocado", "pacote_valor_fixo", "DECIMAL(10,2) DEFAULT NULL"},
+            {"registralocado", "pacote_diarias", "INT DEFAULT 1"},
+            {"registralocado", "pacote_motivo", "VARCHAR(255) DEFAULT NULL"},
+            {"registralocado", "pacote_solicitado_por", "VARCHAR(100) DEFAULT NULL"},
+            {"registralocado", "pacote_aprovado_por", "VARCHAR(100) DEFAULT NULL"},
+            {"registralocado", "pacote_aprovado_em", "TIMESTAMP NULL DEFAULT NULL"}
         };
         for (String[] def : colunas) {
             String tabela = def[0];

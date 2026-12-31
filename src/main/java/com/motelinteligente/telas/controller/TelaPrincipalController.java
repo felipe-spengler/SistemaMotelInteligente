@@ -822,6 +822,22 @@ public class TelaPrincipalController {
         float valorBase = 0;
         float valorExcedente = 0;
 
+        // Verifica se existe Diária / Pacote Fixo aprovado ou pendente para esta locação
+        int idLocPacote = ocupado.getIdLoca();
+        if (idLocPacote <= 0) {
+            idLocPacote = dao.getIdLocacao(quartoEmFoco);
+        }
+        com.motelinteligente.service.PacoteFixoService.PacoteInfo pacoteInfo =
+                com.motelinteligente.service.PacoteFixoService.buscarPorLocacao(idLocPacote);
+        if (pacoteInfo != null && pacoteInfo.isAprovado()) {
+            float valorTotalPacote = pacoteInfo.valorFixo + valorAdicionalPessoa;
+            resumo.put("valorBase", pacoteInfo.valorFixo);
+            resumo.put("valorTotalQuarto", valorTotalPacote);
+            resumo.put("valorExcedente", 0f);
+            resumo.put("entradaFormatada", formatarData(horarioQuarto) + " • Pacote");
+            return resumo;
+        }
+
         List<PeriodoQuarto> periodos = dao.getPeriodos(quartoEmFoco);
 
         if (periodos != null && !periodos.isEmpty()) {

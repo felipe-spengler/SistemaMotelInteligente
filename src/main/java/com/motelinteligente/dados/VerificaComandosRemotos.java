@@ -269,6 +269,22 @@ public class VerificaComandosRemotos extends Thread implements MqttCallback {
                 new fcaixa().excluirDespesa(id);
                 logger.info("Despesa excluida via MQTT, ID: " + id);
                 return;
+            } else if (comando.startsWith("aprovar_pacote ")) {
+                String jsonStr = comando.substring("aprovar_pacote ".length());
+                org.json.JSONObject json = new org.json.JSONObject(jsonStr);
+                int idLoc = json.getInt("idlocacao");
+                Float valor = json.has("valor") && !json.isNull("valor") ? (float) json.getDouble("valor") : null;
+                Integer diarias = json.has("diarias") && !json.isNull("diarias") ? json.getInt("diarias") : null;
+                String aprovador = json.optString("aprovador", "admin");
+                com.motelinteligente.service.PacoteFixoService.aprovarRemotamente(idLoc, valor, diarias, aprovador);
+                return;
+            } else if (comando.startsWith("recusar_pacote ")) {
+                String jsonStr = comando.substring("recusar_pacote ".length());
+                org.json.JSONObject json = new org.json.JSONObject(jsonStr);
+                int idLoc = json.getInt("idlocacao");
+                String aprovador = json.optString("aprovador", "admin");
+                com.motelinteligente.service.PacoteFixoService.recusarRemotamente(idLoc, aprovador);
+                return;
             }
 
             String[] partes = comando.split(" ");

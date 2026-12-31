@@ -197,6 +197,17 @@ public class EncerraQuarto extends javax.swing.JFrame {
 
         setValorDivida();
 
+        if (controller.isPacotePendente()) {
+            com.motelinteligente.service.PacoteFixoService.PacoteInfo pi = controller.getPacoteInfo();
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
+                    this,
+                    String.format("ATENÇÃO: Esta suíte tem uma solicitação de Pacote Fixo PENDENTE de aprovação (R$ %.2f - %s).\n\n" +
+                                  "Enquanto não for aprovado pelo Admin/Gerente (no celular ou em Status -> Pacote Fixo), " +
+                                  "a cobrança exibida aqui segue a tabela normal.",
+                            pi.valorFixo, pi.motivo != null ? pi.motivo : "Pacote Fixo"),
+                    "Pacote Fixo Pendente", JOptionPane.WARNING_MESSAGE));
+        }
+
         txtDesconto.addFocusListener(new java.awt.event.FocusAdapter() {
             @Override
             public void focusLost(java.awt.event.FocusEvent evt) {
